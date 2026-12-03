@@ -2,9 +2,23 @@
   "name": "cleanhour",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "packageManager": "pnpm@12.26.0",
   "scripts": {
-    "typecheck": "tsc -b"
+    "setup": "tsx scripts/setup.ts",
+    "e2e": "tsx scripts/e2e.ts",
+    "approve": "tsx scripts/approve.ts",
+    "test": "pnpm --filter @cleanhour/hedera test",
+    "typecheck": "pnpm --filter @cleanhour/hedera exec tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  },
+  "dependencies": {
+    "@cleanhour/hedera": "workspace:*"
   }
 }
