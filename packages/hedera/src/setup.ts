@@ -132,7 +132,7 @@ export async function setup(log: Log = console.log): Promise<State> {
   const a = st.accounts as Record<string, string>;
   await associate(st, a.issuer, [usd], [keyFor("issuer")], log);
   await associate(st, a.seller, [col, usd], [keyFor("seller")], log);
-  await associate(st, a.buyer, [col], [keyFor("buyer")], log);
+  await associate(st, a.buyer, [col, usd], [keyFor("buyer")], log); // usd: the float for x402 fees
   await associate(st, a.treasury, [usd], [keyFor("treasury")], log);
   await associate(st, a.vault, [usd], [keyFor("buyer"), keyFor("human")], log);
 
@@ -149,6 +149,13 @@ export async function setup(log: Log = console.log): Promise<State> {
     log(`audit topic ${owner}: ${t.id} ${link.topic(t.id)}`);
   }
   for (const plantId of Object.keys(cfg.plants)) await createPlant(plantId, log);
+  if (!st.topics.market) {
+    // Offers, accepts and sale bytes. Either agent may post; readers check who paid for each message.
+    const t = await createTopic("cleanhour market", new KeyList([keyFor("seller").publicKey, keyFor("buyer").publicKey], 1));
+    st.topics.market = t.id;
+    saveState(st);
+    log(`market topic: ${t.id} ${link.topic(t.id)}`);
+  }
 
   // Keep agents able to pay fees: top up from the operator (the funder) when below half of the starting HBAR.
   for (const role of [...AGENTS, "vault" as const]) {

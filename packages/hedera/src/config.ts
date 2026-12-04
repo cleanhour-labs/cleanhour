@@ -15,12 +15,14 @@ export interface PlantSpec {
   lat: number; // public, rounded
   lon: number;
   place: string;
+  zone: string; // grid zone; the buyer only buys in its own zone
 }
 
 // Public location of the real roof is the rounded 6.51, 3.25 "Lagos" only.
-const roof: PlantSpec = { tech: "solar", capacityKw: 6, simulated: false, lat: 6.51, lon: 3.25, place: "Lagos" };
-const solarAt = { lat: 6.58, lon: 3.98, place: "Epe" };
-const windAt = { lat: 6.3, lon: 3.4, place: "offshore Lagos" };
+export const LAGOS_ZONE = "NG-LAGOS";
+const roof: PlantSpec = { tech: "solar", capacityKw: 6, simulated: false, lat: 6.51, lon: 3.25, place: "Lagos", zone: LAGOS_ZONE };
+const solarAt = { lat: 6.58, lon: 3.98, place: "Epe", zone: LAGOS_ZONE };
+const windAt = { lat: 6.3, lon: 3.4, place: "offshore Lagos", zone: LAGOS_ZONE };
 
 /**
  * A facilitator the issuer may use. `url` is public; `urlEnv` names a .env variable holding a secret URL
@@ -51,6 +53,9 @@ const NETS = {
     treasurySeedUSD: "1000.00", // operator -> dc-lagos-treasury, once
     sellerSeedUSD: "5.00", // operator -> seller, for issuance fees
     issuanceFeeUSD: "0.0003", // per /issue call: early/late roof hours batch 2-3 at a time
+    supplyFeeUSD: "0.0001", // per /supply call, paid by the buyer
+    dailyBudgetNGN: 10_000, // buyer budget; converted to the USD cap at the day's rate
+    buyerFloatUSD: "1.00", // buyer-held USD for x402 fees (x402 can't spend an allowance)
     plants: {
       "roof-lagos": roof,
       "solar-sim": { tech: "solar", capacityKw: 2000, simulated: true, ...solarAt },
@@ -73,10 +78,14 @@ const NETS = {
     treasurySeedUSD: "9.00",
     sellerSeedUSD: "0.50",
     issuanceFeeUSD: "0.0003",
-    // Scaled down: the biggest sim hour (500 kWh at 3 USD/MWh) is 1.50 USD, so one approval can't drain ~10 USDC.
+    supplyFeeUSD: "0.0001",
+    dailyBudgetNGN: 3_000,
+    buyerFloatUSD: "0.10",
+    // Scaled down so the sunniest hour prices just above the 1.00 USD approval threshold
+    // (3 Dec peak: 435 kWh = 1.31 USD) and even a perfect hour (600 kWh = 1.80 USD) fits the daily cap.
     plants: {
       "roof-lagos": roof,
-      "solar-sim": { tech: "solar", capacityKw: 500, simulated: true, ...solarAt },
+      "solar-sim": { tech: "solar", capacityKw: 750, simulated: true, ...solarAt },
       "wind-sim": { tech: "wind", capacityKw: 400, simulated: true, ...windAt },
     } as Record<string, PlantSpec>,
     initialHbar: { issuer: 25, seller: 3, buyer: 4, treasury: 2, vault: 1, facilitator: 3 }, // issuer: ~45 certs/day x 0.45
@@ -104,6 +113,15 @@ export const physics = {
   sellerZeroBelowW: 50, // seller treats an hour averaging < 50 W as zero (nothing to certify)
   batchMaxHours: 6,
   batchValueMultiple: 3n, // send when queue value >= 3 x fee
+};
+
+/** Market rules (not network-specific). */
+export const market = {
+  scarceShare: 0.5, // an hour below 50 % of the plant's best hour so far that day is scarce
+  scarceMultiplier: 1.25,
+  offerTtlHours: 24,
+  saleValidSeconds: 120, // posted sale bytes expire 120 s after their valid start
+  supplyMaxHours: 48,
 };
 
 /** Measured HBAR costs (testnet, Dec 2026) for the pre-flight check, with a safety margin applied on top. */

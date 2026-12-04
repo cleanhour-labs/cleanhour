@@ -14,7 +14,7 @@ import { collection, party, statusOf, usdToken, vaultId } from "./client.ts";
 import { get, nft, tokenBalance, waitFor } from "./mirror.ts";
 import { addHours, hourLabel, parseHour } from "./time.ts";
 import { audit } from "./audit.ts";
-import { auditTopic, BudgetError, OfferMismatch, saleMemo, type SaleTerms } from "./sale.ts";
+import { auditTopic, BudgetError, checkSaleLegs, OfferMismatch, saleMemo, type SaleTerms } from "./sale.ts";
 import { fromUnits } from "./money.ts";
 
 const EXPIRY_MS = 24 * 3600 * 1000;
@@ -86,6 +86,20 @@ export async function scheduleLargeBuy(t: LargeBuyTerms): Promise<{ scheduleId: 
 }
 
 const ALREADY = new Set(["NO_NEW_VALID_SIGNATURES", "SCHEDULE_ALREADY_EXECUTED"]);
+
+/**
+ * Seller side, before co-signing: the schedule must be exactly the sale of this offer, paid from the vault,
+ * not executed, not deleted. Throws OfferMismatch otherwise.
+ */
+export async function verifyScheduledSale(scheduleId: string, t: LargeBuyTerms): Promise<void> {
+  const seller = party("seller");
+  const info = await new ScheduleInfoQuery().setScheduleId(scheduleId).execute(seller.client);
+  if (info.executed || info.deleted) throw new OfferMismatch(`schedule ${scheduleId} is already executed or deleted`);
+  if (info.scheduleMemo !== scheduleMemo(t)) throw new OfferMismatch("schedule memo differs from the offer");
+  const inner = info.scheduledTransaction;
+  if (!(inner instanceof TransferTransaction)) throw new OfferMismatch("scheduled transaction is not a transfer");
+  checkSaleLegs(inner, { ...t, payer: vaultId().toString() }, { collection: collection(), usd: usdToken() }, false);
+}
 
 /** Seller agrees to the scheduled sale (signs as the NFT sender). */
 export async function sellerCosign(scheduleId: string): Promise<string | null> {

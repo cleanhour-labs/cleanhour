@@ -59,3 +59,26 @@ The issuer settles fees through a facilitator, which pays the Hedera transaction
 Our own facilitator (`pnpm facilitator`) runs on localhost with a dedicated fee-payer account. It settles only Cleanhour payments: the USD token, to one of our accounts, up to 1 USD each. `FACILITATOR=own` forces it. Every settlement logs which facilitator settled it.
 
 Before a run, the seller estimates the HBAR it will cost (about 0.45 HBAR per certificate, plus topic messages and settlements) and refuses to start if an account is short.
+
+## The market
+
+Everything between the seller and the buyer goes through one HCS **market topic**. They never call each other.
+
+1. **Offer.** For each certificate it holds, the seller posts `{offerId, plant, zone, hour, serial, kWh, priceUSD, expiry}`.
+   - **Pricing rule (by its own supply):** an hour below 50 % of that plant's best hour so far that Lagos day is scarce and priced ×1.25; otherwise the base price (3 USD/MWh). Price = kWh × USD/MWh, rounded up.
+   - Offers are spot only (an hour that has already been certified) and expire after 24 h.
+2. **Supply feed.** The buyer pays the issuer 0.0001 USD per call (x402 on Hedera) for `GET /supply?zone=NG-LAGOS&from=&to=`: certificates the seller still holds, each with a live offer that matches the certificate's own data.
+3. **Accept → sale.** The buyer posts `accept {offerId}`. The seller replies on the topic with the sale transaction it has signed (NFT seller → buyer, USD treasury allowance → seller). Those bytes are frozen for one node and expire 120 s after their valid start. The buyer checks every leg before adding its own signature, so posted bytes can't be used for anything else.
+4. **Large buys** (over 1.00 USD) are paid from the 2-of-2 vault through a scheduled transaction. The seller checks the schedule's contents before co-signing, and it executes only after the human signs (`pnpm approve <scheduleId>`).
+
+Readers accept a market message only from the agent allowed to send that type (checked against the account that paid for the message, not a field in it).
+
+### The buyer's budget
+
+The budget is set in naira. Once per Lagos day the buyer pays CoinGecko's x402 API (0.005 USDC on Base) for USDC/NGN and HBAR/USD. Its daily cap is the naira budget ÷ the rate, set as the treasury's HTS allowance (the on-chain ceiling).
+
+**One budget:** certificate purchases, supply-feed fees and Base calls (the rate call, the LLM) all count against the same daily cap. Every buyer step writes one `book` entry to its audit topic: cap, purchases, supply fees, Base calls, remaining.
+
+The LLM (opencheap over x402 on Base) only explains decisions already made in code. Its text is logged as data, and when it fails the buyer logs "llm unavailable" and carries on.
+
+`pnpm replay 2026-12-03 --minutes 12` runs a whole Lagos day on a simulated clock, with every transaction real.

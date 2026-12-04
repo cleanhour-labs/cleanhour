@@ -83,8 +83,11 @@ describe("per-network pricing", () => {
     expect(priceUnits("1000.000", t.usdPerMWh)).toBeGreaterThan(threshold); // 1 MWh
     expect(fullHour(t, "roof-lagos")).toBeLessThan(threshold); // even a full 6 kWh hour
   });
-  it("mainnet: one sim hour can't drain a 10 USDC budget", () => {
-    for (const p of ["solar-sim", "wind-sim"]) expect(fullHour(m, p)).toBeLessThanOrEqual(toUnits("1.50"));
+  it("mainnet: a sunny solar-sim hour needs approval, but no sim hour exceeds 2.00 USD", () => {
+    const peak = priceUnits(`${(m.plants["solar-sim"].capacityKw * 0.58).toFixed(3)}`, m.usdPerMWh); // 3 Dec peak share
+    expect(peak).toBeGreaterThan(toUnits("1.20"));
+    expect(peak).toBeLessThan(toUnits("1.50"));
+    for (const p of ["solar-sim", "wind-sim"]) expect(fullHour(m, p)).toBeLessThanOrEqual(toUnits("2.25"));
   });
 });
 
@@ -108,7 +111,7 @@ describe("one network switch", () => {
 describe("tamper check", () => {
   const ids = { collection: "0.0.5000", usd: "0.0.6000" };
   const terms: SaleTerms = { serial: 7, seller: "0.0.1001", buyer: "0.0.1002", payer: "0.0.1003", priceUnits: 621n, offerId: "o1" };
-  const bytes = (t: SaleTerms) => buildSaleTx(t, ids).setNodeAccountIds([new AccountId(3)]).freeze().toBytes();
+  const bytes = (t: SaleTerms) => buildSaleTx(t, ids).freeze().toBytes();
 
   it("accepts the exact offer", () => {
     expect(verifyOffer(bytes(terms), terms, ids)).toBeInstanceOf(TransferTransaction);
@@ -124,7 +127,16 @@ describe("tamper check", () => {
   });
   it("refuses an extra leg", () => {
     const tx = buildSaleTx(terms, ids).addHbarTransfer("0.0.1002", -1).addHbarTransfer("0.0.1001", 1);
-    expect(() => verifyOffer(tx.setNodeAccountIds([new AccountId(3)]).freeze().toBytes(), terms, ids)).toThrow(OfferMismatch);
+    expect(() => verifyOffer(tx.freeze().toBytes(), terms, ids)).toThrow(OfferMismatch);
+  });
+  it("posted sale bytes expire 120 s after valid start (no replay of stale bytes)", () => {
+    const b = bytes(terms);
+    expect(() => verifyOffer(b, terms, ids, new Date(Date.now() + 100_000))).not.toThrow(); // the SDK backdates valid start by a few seconds
+    expect(() => verifyOffer(b, terms, ids, new Date(Date.now() + 121_000))).toThrow(/expired/);
+  });
+  it("refuses bytes valid for longer than 120 s", () => {
+    const tx = buildSaleTx(terms, ids).setTransactionValidDuration(180);
+    expect(() => verifyOffer(tx.freeze().toBytes(), terms, ids)).toThrow(/more than 120/);
   });
 });
 

@@ -9,7 +9,9 @@
   },
   "dependencies": {
     "@cleanhour/energy": "workspace:*",
-    "@cleanhour/hedera": "workspace:*"
+    "@cleanhour/hedera": "workspace:*",
+    "@cleanhour/market": "workspace:*",
+    "@hiero-ledger/sdk": "2.91.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

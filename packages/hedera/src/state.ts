@@ -10,7 +10,7 @@ export interface State {
   accounts: Partial<Record<AgentRole | "vault", string>>;
   usdToken?: string;
   collection?: string;
-  topics: { meter: Record<string, string>; audit: Partial<Record<AuditOwner, string>> };
+  topics: { meter: Record<string, string>; audit: Partial<Record<AuditOwner, string>>; market?: string };
   associated: Record<string, string[]>;
   treasurySeedTx?: string;
   sellerSeedTx?: string;

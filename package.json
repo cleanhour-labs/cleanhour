@@ -14,7 +14,8 @@
     "typecheck": "pnpm --filter @cleanhour/hedera exec tsc -p .",
     "issuer": "tsx apps/issuer/src/main.ts",
     "seller": "tsx apps/seller/src/main.ts",
-    "facilitator": "tsx apps/facilitator/src/main.ts"
+    "facilitator": "tsx apps/facilitator/src/main.ts",
+    "replay": "tsx scripts/replay-day.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -22,6 +23,8 @@
     "typescript": "^7.0.2"
   },
   "dependencies": {
-    "@cleanhour/hedera": "workspace:*"
+    "@cleanhour/hedera": "workspace:*",
+    "@cleanhour/paid": "workspace:*",
+    "@cleanhour/market": "workspace:*"
   }
 }

@@ -17,6 +17,10 @@ import { audit } from "./audit.ts";
 import { loadState } from "./state.ts";
 import { fromUnits } from "./money.ts";
 import { byteLength } from "./certificate.ts";
+import { market } from "./config.ts";
+
+/** Sale bytes are frozen for ONE node, so they fit one HCS message (~600 B base64). */
+export const SALE_NODE = new AccountId(3);
 
 export interface SaleTerms {
   serial: number;
@@ -48,6 +52,8 @@ export function buildSaleTx(t: SaleTerms, ids: SaleIds): TransferTransaction {
     .addApprovedTokenTransfer(ids.usd, t.payer, -t.priceUnits)
     .addTokenTransfer(ids.usd, t.seller, t.priceUnits)
     .setTransactionId(TransactionId.generate(AccountId.fromString(t.buyer)))
+    .setTransactionValidDuration(market.saleValidSeconds) // stale bytes can't be replayed
+    .setNodeAccountIds([SALE_NODE])
     .setTransactionMemo(saleMemo(t));
 }
 
@@ -65,7 +71,7 @@ type Leg = { tokenId: { toString(): string }; accountId: { toString(): string };
 type NftLeg = { tokenId: { toString(): string }; senderAccountId: { toString(): string }; receiverAccountId: { toString(): string }; serialNumber: { toString(): string }; isApproved: boolean };
 
 /** Buyer side, pure: decode the bytes and refuse anything that is not exactly the expected sale. */
-export function verifyOffer(bytes: Uint8Array, t: SaleTerms, ids: SaleIds): TransferTransaction {
+export function verifyOffer(bytes: Uint8Array, t: SaleTerms, ids: SaleIds, now = new Date()): TransferTransaction {
   const tx = Transaction.fromBytes(bytes);
   const fail = (why: string) => {
     throw new OfferMismatch(`offer refused: ${why}`);
@@ -74,6 +80,25 @@ export function verifyOffer(bytes: Uint8Array, t: SaleTerms, ids: SaleIds): Tran
   const tt = tx as TransferTransaction;
   if (tt.transactionId?.accountId?.toString() !== t.buyer) fail("payer is not the buyer");
   if (tt.transactionMemo !== saleMemo(t)) fail("memo differs");
+  const start = tt.transactionId?.validStart?.toDate().getTime() ?? 0;
+  const validSec = tt.transactionValidDuration;
+  if (validSec > market.saleValidSeconds) fail(`valid for ${validSec} s, more than ${market.saleValidSeconds} s`);
+  if (start + validSec * 1000 <= now.getTime()) fail("expired");
+  if (start > now.getTime() + 30_000) fail("valid start in the future");
+  checkSaleLegs(tt, t, ids, true);
+  return tt;
+}
+
+
+/**
+ * The legs of a sale, exactly: one NFT (seller -> buyer, not approved) and two USD legs
+ * (payer -price, seller +price). `payerApproved`: spot sales spend the treasury's allowance; scheduled
+ * sales spend the vault directly. No HBAR legs. Throws OfferMismatch on any difference.
+ */
+export function checkSaleLegs(tt: TransferTransaction, t: SaleTerms, ids: SaleIds, payerApproved: boolean) {
+  const fail = (why: string) => {
+    throw new OfferMismatch(`offer refused: ${why}`);
+  };
   if (tt.hbarTransfersList.length) fail("unexpected HBAR leg");
   const nfts = (tt as unknown as { _nftTransfers: NftLeg[] })._nftTransfers;
   if (nfts.length !== 1) fail("expected exactly one NFT leg");
@@ -83,7 +108,7 @@ export function verifyOffer(bytes: Uint8Array, t: SaleTerms, ids: SaleIds): Tran
   const legs = (tt as unknown as { _tokenTransfers: Leg[] })._tokenTransfers;
   if (legs.length !== 2) fail("expected exactly two USD legs");
   const want = [
-    { account: t.payer, amount: (-t.priceUnits).toString(), approved: true },
+    { account: t.payer, amount: (-t.priceUnits).toString(), approved: payerApproved },
     { account: t.seller, amount: t.priceUnits.toString(), approved: false },
   ];
   for (const w of want) {
@@ -91,7 +116,6 @@ export function verifyOffer(bytes: Uint8Array, t: SaleTerms, ids: SaleIds): Tran
     if (!leg || leg.tokenId.toString() !== ids.usd || leg.amount.toString() !== w.amount || leg.isApproved !== w.approved)
       fail(`USD leg for ${w.account} differs`);
   }
-  return tt;
 }
 
 /** Submit signed bytes; a retry resubmits the SAME tx (same TransactionId), so it can never pay twice. */
@@ -119,7 +143,7 @@ export function auditTopic(owner: "issuer" | "seller" | "buyer"): string {
 }
 
 /** Buyer side: verify, pre-check on the mirror (refuse if unsure), sign, submit, audit. */
-export async function acceptSale(bytes: Uint8Array, t: SaleTerms): Promise<string> {
+export async function acceptSale(bytes: Uint8Array, t: SaleTerms, extra: Record<string, unknown> = {}): Promise<string> {
   const buyer: Party = party("buyer");
   const i = ids();
   const tx = verifyOffer(bytes, t, i);
@@ -143,6 +167,7 @@ export async function acceptSale(bytes: Uint8Array, t: SaleTerms): Promise<strin
     price: fromUnits(t.priceUnits),
     offerId: t.offerId,
     tx: txId,
+    ...extra,
   });
   return txId;
 }

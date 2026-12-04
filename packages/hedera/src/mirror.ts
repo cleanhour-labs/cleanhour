@@ -85,12 +85,26 @@ export interface MirrorTopicMessage {
   sequence_number: number;
   consensus_timestamp: string;
   message: string; // base64
+  payer_account_id?: string; // who paid for the message: readers check it against the expected agent
   chunk_info: { initial_transaction_id: unknown; number: number; total: number } | null;
 }
 
 export async function topicMessages(topic: string, maxPages = 20): Promise<MirrorTopicMessage[]> {
   const out: MirrorTopicMessage[] = [];
   let next: string | null = `/topics/${topic}/messages?limit=100&order=asc`;
+  for (let i = 0; next && i < maxPages; i++) {
+    const page: { messages: MirrorTopicMessage[]; links: { next: string | null } } | null = await get(next);
+    if (!page) break;
+    out.push(...page.messages);
+    next = page.links.next;
+  }
+  return out;
+}
+
+/** Messages with sequence number > `after`, oldest first (one page of up to 100 per call, up to `maxPages`). */
+export async function topicMessagesAfter(topic: string, after: number, maxPages = 5): Promise<MirrorTopicMessage[]> {
+  const out: MirrorTopicMessage[] = [];
+  let next: string | null = `/topics/${topic}/messages?limit=100&order=asc&sequencenumber=gte:${after + 1}`; // the mirror rejects gt:0
   for (let i = 0; next && i < maxPages; i++) {
     const page: { messages: MirrorTopicMessage[]; links: { next: string | null } } | null = await get(next);
     if (!page) break;
