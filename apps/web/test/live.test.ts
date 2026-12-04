@@ -273,6 +273,18 @@ test("certificates come from mint chunks and trace reading, offer and sale; burn
   assert.equal(data.certificates.find((x) => x.serial === 11)?.sale, undefined);
 });
 
+test("a serial reused by a later run never borrows that run's offer", () => {
+  // Testnet serials restart after a fresh run: serial 5 here is another plant's hour, offered later.
+  const data = buildLive(input({ market: [msg(SELLER, "2026-12-04T10:05:30Z", offer("solar-sim", H("09"), 5, "100.000", "0.300000"))] }));
+  const c = data.certificates.find((x) => x.serial === 5)!;
+  assert.equal(c.plant, "roof-lagos");
+  assert.equal(c.kWh, 2.1);
+  assert.equal(c.offer?.priceUSD, 0.0063);
+  assert.equal(c.sale?.priceUSD, 0.0063);
+  const nine = data.days.at(-1)!.hours.find((h) => h.id === H("09"))!;
+  assert.ok(nine.offers.some((o) => o.plant === "solar-sim" && o.serial === 5));
+});
+
 test("the day carries the book, the plan's shifts and the coverage against the baseline", () => {
   const data = buildLive(
     input({

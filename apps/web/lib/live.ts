@@ -146,8 +146,11 @@ interface MarketOffer extends OfferView {
   seq: number;
 }
 
+/** Serials repeat across testnet runs, so an offer is known by its plant, hour and serial together. */
+const offerKey = (plant: string, hour: string, serial: number) => `${plant}|${hour}|${serial}`;
+
 function parseMarket(msgs: Msg[], ids: Ids) {
-  const offers = new Map<number, MarketOffer>(); // latest revision per serial
+  const offers = new Map<string, MarketOffer>(); // latest revision per plant, hour and serial
   const declines = new Map<string, string>(); // offerId -> reason
   for (const m of msgs) {
     if (m.text.length > 4096) continue;
@@ -170,8 +173,9 @@ function parseMarket(msgs: Msg[], ids: Ids) {
       if (x.rule !== "scarce" && x.rule !== "normal" && x.rule !== "storage") continue;
       if ((x.rule === "storage") !== isStorage(o.plant)) continue;
       const rev = Number(String(x.offerId).split(":r").at(-1));
-      const prev = offers.get(o.serial);
-      if (!prev || rev >= prev.rev) offers.set(o.serial, { offerId: x.offerId as string, plant: o.plant, serial: o.serial, kWh, priceUSD: price, rule: x.rule as Rule, hour: o.hour, rev, seq: m.seq });
+      const k = offerKey(o.plant, o.hour, o.serial);
+      const prev = offers.get(k);
+      if (!prev || rev >= prev.rev) offers.set(k, { offerId: x.offerId as string, plant: o.plant, serial: o.serial, kWh, priceUSD: price, rule: x.rule as Rule, hour: o.hour, rev, seq: m.seq });
     } else if (x.type === "decline") {
       const reason = text(x.reason, 200);
       if (reason) declines.set(x.offerId as string, reason);
@@ -243,8 +247,15 @@ export function buildLive(input: LiveInput): DataSet {
       minted.set(c.serial as number, { serial: c.serial as number, plant, hour: e.data.hour as string, kWh, meterSeq, tx, at: e.at });
     }
   }
-  const plantOf = (serial: number) => minted.get(serial)?.plant ?? offers.get(serial)?.plant;
-  const kwhOfSerial = (serial: number) => offers.get(serial)?.kWh ?? minted.get(serial)?.kWh ?? 0;
+  // A minted serial takes only the offer for its own plant and hour; a serial with no mint falls back to its newest offer.
+  const newestOffer = new Map<number, MarketOffer>();
+  for (const o of offers.values()) if ((newestOffer.get(o.serial)?.seq ?? -1) < o.seq) newestOffer.set(o.serial, o);
+  const offerOf = (serial: number) => {
+    const m = minted.get(serial);
+    return m ? offers.get(offerKey(m.plant, m.hour, serial)) : newestOffer.get(serial);
+  };
+  const plantOf = (serial: number) => minted.get(serial)?.plant ?? offerOf(serial)?.plant;
+  const kwhOfSerial = (serial: number) => offerOf(serial)?.kWh ?? minted.get(serial)?.kWh ?? 0;
   const plantsOf = (serials: number[]) => [...new Set(serials.map(plantOf).filter((p): p is string => !!p))];
 
   const books = byType(buyerEvents, "book");
@@ -448,7 +459,7 @@ export function buildLive(input: LiveInput): DataSet {
   // Certificates: one per serial, traced through the offer, the sale (spot or a signed schedule) and the burn.
   const certificates: Certificate[] = [];
   for (const m of minted.values()) {
-    const offer = offers.get(m.serial);
+    const offer = offerOf(m.serial);
     const buy = buyBySerial.get(m.serial);
     let sale: Certificate["sale"];
     if (buy && txId(buy.data.tx)) {
