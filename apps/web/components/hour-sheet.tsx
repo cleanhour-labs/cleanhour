@@ -65,7 +65,7 @@ export function HourSheet({ h, data, closeHref }: { h: Hour; data: DataSet; clos
                       left={
                         <>
                           {o.plant}
-                          {o.rule === "scarce" ? <span className="text-[12px] text-muted"> scarce</span> : null}
+                          {o.rule !== "normal" ? <span className="text-[12px] text-muted"> {o.rule === "scarce" ? "scarce" : "stored"}</span> : null}
                           {chosen.has(o.serial) ? <span className="text-[12px] text-green"> {d.kind === "waiting" ? "held" : "bought"}</span> : null}
                         </>
                       }

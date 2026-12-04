@@ -53,6 +53,10 @@ function summary(e: AuditEntry): string {
       return `Plan for ${s("day")}: ${Array.isArray(d.shifts) ? d.shifts.length : 0} jobs moved`;
     case "plan.shift":
       return `Moved ${s("job")} from ${s("from")} to ${s("to")}`;
+    case "storage.charge":
+      return `Charged ${s("plant")} with ${serials()}: ${s("kWh")} kWh in, ${s("stored")} kWh stored, ${s("socAfter")} kWh held`;
+    case "storage.discharge":
+      return `${s("plant")} discharged ${s("kWh")} kWh for ${s("hour")}, ${s("socAfter")} kWh left`;
     case "coverage":
       return `${s("day")}: ${s("cleanHours")} clean hours, ${s("matchedShare")}% matched, baseline ${s("baselineMatchedShare")}%`;
     case "rate":

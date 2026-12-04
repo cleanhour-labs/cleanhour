@@ -2,9 +2,9 @@
 // same shapes the sample uses. Pure: the caller fetches the messages, so this is tested on fixtures.
 // Every message is DATA. It is parsed strictly, accepted only from the account allowed to send it
 // (the mirror's payer, not a field in the message), and never followed as an instruction.
-import { PLANTS, RULES, plantByName } from "./config.ts";
+import { PLANTS, RULES, isSource, isStorage } from "./config.ts";
 import { addDays, hourLabel, labelFor, lagosDate, lagosOf, parseHour } from "./time.ts";
-import type { AuditEntry, Book, Certificate, DataSet, Day, Decision, Hour, Ids, OfferView, PlanShift, Reading, Rejection } from "./types.ts";
+import type { AuditEntry, Book, Certificate, DataSet, Day, Decision, Hour, Ids, OfferView, PlanShift, Reading, Rejection, Rule } from "./types.ts";
 
 /** One mirror topic message as fetched. */
 export interface RawMsg {
@@ -83,7 +83,7 @@ const id = (x: unknown): string | undefined => (typeof x === "string" && ID.test
 export function parseOfferId(s: unknown): { plant: string; hour: string; serial: number } | null {
   if (typeof s !== "string") return null;
   const m = OFFER_ID.exec(s);
-  return m && plantByName(m[1]) ? { plant: m[1], hour: m[2], serial: Number(m[3]) } : null;
+  return m && isSource(m[1]) ? { plant: m[1], hour: m[2], serial: Number(m[3]) } : null;
 }
 
 interface Event {
@@ -160,15 +160,19 @@ function parseMarket(msgs: Msg[], ids: Ids) {
     if (!x || x.v !== 1) continue;
     const o = parseOfferId(x.offerId);
     if (!o) continue;
-    if (x.type === "offer" && m.payer === ids.accounts.seller) {
+    // Generation certificates are sold by the seller, stored energy only by the battery.
+    const from = isStorage(o.plant) ? ids.accounts.battery : ids.accounts.seller;
+    if (!from || m.payer !== from) continue;
+    if (x.type === "offer") {
       const kWh = typeof x.kWh === "string" && KWH.test(x.kWh) ? Number(x.kWh) : undefined;
       const price = usdNum(x.priceUSD);
       if (kWh === undefined || price === undefined || x.plant !== o.plant || x.hour !== o.hour || x.serial !== o.serial) continue;
-      if (x.rule !== "scarce" && x.rule !== "normal") continue;
+      if (x.rule !== "scarce" && x.rule !== "normal" && x.rule !== "storage") continue;
+      if ((x.rule === "storage") !== isStorage(o.plant)) continue;
       const rev = Number(String(x.offerId).split(":r").at(-1));
       const prev = offers.get(o.serial);
-      if (!prev || rev >= prev.rev) offers.set(o.serial, { offerId: x.offerId as string, plant: o.plant, serial: o.serial, kWh, priceUSD: price, rule: x.rule as "scarce" | "normal", hour: o.hour, rev, seq: m.seq });
-    } else if (x.type === "decline" && m.payer === ids.accounts.seller) {
+      if (!prev || rev >= prev.rev) offers.set(o.serial, { offerId: x.offerId as string, plant: o.plant, serial: o.serial, kWh, priceUSD: price, rule: x.rule as Rule, hour: o.hour, rev, seq: m.seq });
+    } else if (x.type === "decline") {
       const reason = text(x.reason, 200);
       if (reason) declines.set(x.offerId as string, reason);
     }
@@ -230,7 +234,7 @@ export function buildLive(input: LiveInput): DataSet {
   for (const e of byType(issuerEvents, "mint")) {
     const plant = e.data.plant;
     const tx = txId(e.data.tx);
-    if (typeof plant !== "string" || !plantByName(plant) || !isHour(e.data.hour) || !tx) continue;
+    if (typeof plant !== "string" || !isSource(plant) || !isHour(e.data.hour) || !tx) continue;
     const meterSeq = num(e.data.seq) ?? -1;
     const chunks = Array.isArray(e.data.chunks) ? (e.data.chunks as Record<string, unknown>[]) : [{ serial: e.data.serial, kWh: e.data.kWh }];
     for (const c of chunks.slice(0, 100)) {
@@ -378,7 +382,12 @@ export function buildLive(input: LiveInput): DataSet {
     const cleanHours = num(c?.data.cleanHours);
     const matchedShare = num(c?.data.matchedShare);
     const baselineMatchedShare = num(c?.data.baselineMatchedShare);
-    return cleanHours !== undefined && matchedShare !== undefined && baselineMatchedShare !== undefined ? { cleanHours, matchedShare, baselineMatchedShare } : undefined;
+    if (cleanHours === undefined || matchedShare === undefined || baselineMatchedShare === undefined) return undefined;
+    // With a battery in the day, the buyer also reports the same day replayed without it.
+    const s = c?.data.storage && typeof c.data.storage === "object" ? (c.data.storage as Record<string, unknown>) : undefined;
+    const withBattery = num(s?.withBattery);
+    const withoutBattery = num(s?.withoutBattery);
+    return { cleanHours, matchedShare, baselineMatchedShare, ...(withBattery !== undefined && withoutBattery !== undefined ? { storage: { withBattery, withoutBattery } } : {}) };
   }
 
   const days: Day[] = [];

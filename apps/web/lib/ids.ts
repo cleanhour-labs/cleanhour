@@ -23,7 +23,7 @@ export function idsFromState(s: unknown): Ids | null {
     market: st.topics!.market as string,
     audit: { buyer: audit.buyer, issuer: audit.issuer, seller: audit.seller },
     meter,
-    accounts: { buyer: a.buyer, seller: a.seller, issuer: a.issuer, ...(isId(a.treasury) ? { treasury: a.treasury } : {}) },
+    accounts: { buyer: a.buyer, seller: a.seller, issuer: a.issuer, ...(isId(a.treasury) ? { treasury: a.treasury } : {}), ...(isId(a.battery) ? { battery: a.battery } : {}) },
   };
 }
 

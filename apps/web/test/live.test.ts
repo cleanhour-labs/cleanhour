@@ -47,7 +47,7 @@ const book = (when: string, hour: string, action: string, extra: Record<string, 
 const H = (hh: string) => `2026-12-04T${hh}Z`;
 const FAKE = "solar-sim:2026-12-04T01Z:6:r9";
 
-function input(extra: Partial<Record<"buyer" | "issuer", RawMsg[]>> = {}): LiveInput {
+function input(extra: Partial<Record<"buyer" | "issuer" | "market", RawMsg[]>> = {}): LiveInput {
   seq = 0; // meter sequence numbers below: roof 1, solar 2, forged 3, solar 4, wind 5
   return {
     ids,
@@ -69,6 +69,7 @@ function input(extra: Partial<Record<"buyer" | "issuer", RawMsg[]>> = {}): LiveI
       msg(SELLER, "2026-12-04T10:05:01Z", offer("wind-sim", H("09"), 7, "100.000", "0.300000")),
       // An offer posted by the buyer's account is not an offer.
       msg(BUYER, "2026-12-04T10:06:00Z", offer("roof-lagos", H("09"), 9, "0.001", "0.000001")),
+      ...(extra.market ?? []),
     ],
     audit: {
       issuer: [
@@ -304,4 +305,39 @@ test("older runs (single serial, none/large actions) still read", () => {
   assert.equal(h.state, "bought");
   assert.ok(h.decision.kind === "buy" && h.decision.serial === 20 && h.decision.kWh === 40);
   assert.equal(lagos(data, 4).state, "dirty");
+});
+
+test("the battery's stored energy is offered, bought and traced; only the battery may sell it", () => {
+  const BATTERY = "0.0.1006";
+  const stored = (serial: number, payer: string, plant = "battery-sim") => msg(payer, "2026-12-04T06:00:00Z", { ...offer(plant, H("05"), serial, "50.000", "0.240000"), rule: plant === "battery-sim" ? "storage" : "normal" });
+  const base = input({
+    issuer: [
+      ev(ISSUER, "2026-12-04T05:58:00Z", "storage.discharge", "discharge:battery-sim:2026-12-04T05Z", { plant: "battery-sim", hour: H("05"), kWh: "50.000", socBefore: "80.000", socAfter: "30.000", sources: [] }),
+      ev(ISSUER, "2026-12-04T05:59:00Z", "mint", "mint:battery-sim:2026-12-04T05Z", { plant: "battery-sim", hour: H("05"), kWh: "50.000", seq: 77, chunks: [{ n: 0, kWh: "50.000", serial: 40 }], tx: mintTx(4) }),
+    ],
+    market: [
+      stored(40, BATTERY),
+      stored(41, SELLER), // the seller cannot sell stored energy
+      stored(42, BATTERY, "wind-sim"), // and the battery cannot sell generation
+    ],
+    buyer: [
+      ev(BUYER, "2026-12-04T06:05:00Z", "buy", `buy:${tx(5)}`, { serials: [40], seller: BATTERY, price: "0.240000", ref: "b1123456789abcdef", tx: tx(5), hour: H("05"), offerIds: ["battery-sim:2026-12-04T05Z:40:r1"] }),
+      book("2026-12-04T06:06:00Z", H("05"), "spot", { loadKwh: 50, boughtKwh: 50, clean: true, why: "stored energy covers the hour" }),
+      ev(BUYER, "2026-12-04T10:30:00Z", "coverage", "coverage:2026-12-04", { day: "2026-12-04", cleanHours: 10, matchedShare: 45, baselineMatchedShare: 22.8, storage: { withBattery: 10, withoutBattery: 8 } }),
+    ],
+  });
+  const data = buildLive({ ...base, ids: idsFromState({ ...STATE, accounts: { ...STATE.accounts, battery: BATTERY } })! });
+  const h = lagos(data, 6);
+  assert.deepEqual(h.offers.map((o) => [o.serial, o.rule]), [[40, "storage"]]);
+  assert.equal(h.state, "bought");
+  assert.ok(h.decision.kind === "buy" && h.decision.plant === "battery-sim" && h.decision.kWh === 50);
+  const c = data.certificates.find((x) => x.serial === 40);
+  assert.equal(c?.plant, "battery-sim");
+  assert.equal(c?.meterSeq, 77);
+  assert.equal(c?.offer?.rule, "storage");
+  assert.equal(c?.sale?.tx, tx(5));
+  assert.deepEqual(data.days[0].coverage?.storage, { withBattery: 10, withoutBattery: 8 });
+  assert.ok(data.audit.some((e) => e.type === "storage.discharge"));
+  // Without the battery's account the reader trusts no stored-energy offer.
+  assert.equal(lagos(buildLive(base), 6).offers.length, 0);
 });

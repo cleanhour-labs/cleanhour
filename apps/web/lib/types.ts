@@ -1,6 +1,9 @@
 // The interface's view of the market. Live data and sample data both arrive in these shapes,
 // so a page never knows which source it reads.
 
+/** How an offer was priced: base rate, scarce hour, or stored energy (the battery). */
+export type Rule = "scarce" | "normal" | "storage";
+
 export type Source = "sample" | "testnet";
 
 /** "real" = certificate from roof-lagos, "bought" = certificate from a simulated plant. */
@@ -19,7 +22,7 @@ export interface OfferView {
   serial: number;
   kWh: number;
   priceUSD: number;
-  rule: "scarce" | "normal";
+  rule: Rule;
 }
 
 export interface Rejection {
@@ -76,7 +79,7 @@ export interface Day {
   /** Jobs the buyer moved to cleaner hours that day. */
   shifts: PlanShift[];
   /** End of day: clean share against the same day without the agent (baseline). */
-  coverage?: { cleanHours: number; matchedShare: number; baselineMatchedShare: number };
+  coverage?: { cleanHours: number; matchedShare: number; baselineMatchedShare: number; storage?: { withBattery: number; withoutBattery: number } };
 }
 
 export interface AuditEntry {
@@ -96,7 +99,7 @@ export interface Certificate {
   meterSeq: number;
   readAt: string;
   mintTx: string;
-  offer?: { offerId: string; priceUSD: number; rule: "scarce" | "normal" };
+  offer?: { offerId: string; priceUSD: number; rule: Rule };
   sale?: { tx: string; priceUSD: number; viaSchedule?: string };
   burnTx?: string;
 }
@@ -107,7 +110,7 @@ export interface Ids {
   market: string;
   audit: { buyer: string; issuer: string; seller: string };
   meter: Record<string, string>;
-  accounts: { buyer: string; seller: string; issuer: string; treasury?: string };
+  accounts: { buyer: string; seller: string; issuer: string; treasury?: string; battery?: string };
   /** ENS names the ids were read from (Sepolia), when they came from ENS. */
   ens?: EnsNames;
 }
@@ -125,6 +128,8 @@ export interface EnsNames {
   root: string;
   buyer: string;
   issuer: string;
+  /** battery.<root>, when it lists a Hedera account. */
+  battery?: string;
   plants: Record<string, PlantRecord>;
 }
 

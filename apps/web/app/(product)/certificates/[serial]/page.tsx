@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getData } from "@/lib/data";
-import { plantByName } from "@/lib/config";
+import { STORAGE, isStorage, plantByName } from "@/lib/config";
 import { dayLong, hourRange, lagosClock, lagosOf } from "@/lib/time";
 import { kwh, price } from "@/lib/view";
 import { nftNow } from "@/lib/mirror";
@@ -17,9 +17,11 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
   const c = data.certificates.find((x) => x.serial === serial);
   if (!c) notFound();
   const plant = plantByName(c.plant);
+  const stored = isStorage(c.plant);
   const l = lagosOf(c.hour);
   const live = data.ids !== null;
-  const meterTopic = data.ids?.meter[c.plant];
+  // A battery certificate's sequence number points at the issuer's discharge event, not at a meter.
+  const meterTopic = stored ? data.ids?.audit.issuer : data.ids?.meter[c.plant];
   // The holder right now, from the ledger. A failed read falls back to what the agents' messages say.
   const now = data.ids ? await nftNow(data.ids.collection, c.serial).catch(() => null) : null;
   const acc = data.ids?.accounts;
@@ -33,20 +35,22 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
       "Held by the issuer"
     ) : now && acc && now.owner === acc.seller ? (
       "Held by the seller"
+    ) : now && acc && now.owner === acc.battery ? (
+      <>Held by {ens?.battery ? <EnsName name={ens.battery} /> : "the battery"}</>
     ) : c.sale ? (
       "Owned by dc-lagos"
     ) : (
-      "Held by the seller"
+      stored ? "Held by the battery" : "Held by the seller"
     );
 
   const steps: { done: boolean; title: string; fact: string; ref?: React.ReactNode }[] = [
     {
       done: true,
-      title: "Reading",
+      title: stored ? "Discharge" : "Reading",
       fact: `${kwh(c.kWh)} kWh, ${hourRange(l.hour)}`,
       ref: (
         <>
-          meter #{c.meterSeq}
+          {stored ? "issuer event" : "meter"} #{c.meterSeq}
           {meterTopic ? <> on <LedgerId id={meterTopic} kind="topic" live={live} /></> : null}
         </>
       ),
@@ -60,13 +64,13 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
     {
       done: Boolean(c.offer),
       title: "Offered",
-      fact: c.offer ? `${price(c.offer.priceUSD)} USD, ${c.offer.rule === "scarce" ? "scarce hour" : "base price"}` : "not yet",
+      fact: c.offer ? `${price(c.offer.priceUSD)} USD, ${c.offer.rule === "scarce" ? "scarce hour" : c.offer.rule === "storage" ? "stored energy" : "base price"}` : "not yet",
       ref: c.offer ? <span className="num text-[12px] text-muted">{c.offer.offerId}</span> : undefined,
     },
     {
       done: Boolean(c.sale),
       title: c.sale?.viaSchedule ? "Bought, signed by a person" : "Bought",
-      fact: c.sale ? `${price(c.sale.priceUSD)} USD, certificate and payment in one transaction` : "held by the seller",
+      fact: c.sale ? `${price(c.sale.priceUSD)} USD, certificate and payment in one transaction` : stored ? "held by the battery" : "held by the seller",
       ref: c.sale ? <LedgerId id={c.sale.tx} kind="tx" live={live} /> : undefined,
     },
     {
@@ -93,7 +97,7 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
           </p>
           <dl className="mt-8 grid grid-cols-2 gap-x-4 gap-y-4 border-t line pt-5 text-[13px]">
             <Item k="Plant" v={<>{c.plant} <PlantTag simulated={plant?.simulated ?? true} /></>} />
-            <Item k="Source" v={plant ? `${plant.tech === "wind" ? "Wind" : "Solar"}, ${plant.place}` : "Unknown"} />
+            <Item k="Source" v={stored ? `Battery, ${STORAGE.place}` : plant ? `${plant.tech === "wind" ? "Wind" : "Solar"}, ${plant.place}` : "Unknown"} />
             <Item k="Hour, Lagos" v={`${hourRange(l.hour)}`} />
             <Item k="Day" v={dayLong(l.date)} />
             <Item k="Zone" v={plant?.zone ?? "NG-LAGOS"} />

@@ -24,6 +24,7 @@ const RECORDS: Record<string, Record<string, string>> = {
   },
   "solar-sim.cleanhour.eth": { "hedera-account": "hedera:testnet:0.0.1002", "meter-topic": "0.0.3002", tech: "solar", "capacity-kw": "2000", "grid-zone": "NG-LAGOS", "last-reading": "not json" },
   "wind-sim.cleanhour.eth": { "hedera-account": "hedera:testnet:0.0.1002", "meter-topic": "0.0.3003", tech: "wind", "capacity-kw": "1500" },
+  "battery.cleanhour.eth": { "hedera-account": "hedera:testnet:0.0.1006", tech: "storage", "capacity-kwh": "225" },
 };
 const reader =
   (records = RECORDS): TextReader =>
@@ -42,7 +43,8 @@ test("the market's ids resolve from the agents' ENS records", async () => {
   assert.equal(ids.collection, "0.0.2002");
   assert.equal(ids.market, "0.0.3201");
   assert.deepEqual(ids.audit, { buyer: "0.0.3103", issuer: "0.0.3101", seller: "0.0.3102" });
-  assert.deepEqual(ids.accounts, { buyer: "0.0.1003", seller: "0.0.1002", issuer: "0.0.1001" });
+  assert.deepEqual(ids.accounts, { buyer: "0.0.1003", seller: "0.0.1002", issuer: "0.0.1001", battery: "0.0.1006" });
+  assert.equal(ids.ens?.battery, "battery.cleanhour.eth");
   assert.deepEqual(ids.meter, { "roof-lagos": "0.0.3001", "solar-sim": "0.0.3002", "wind-sim": "0.0.3003" });
   assert.equal(ids.ens?.buyer, "dc-lagos.cleanhour.eth");
   const roof = ids.ens?.plants["roof-lagos"];
@@ -66,4 +68,12 @@ test("plants listing different seller accounts do not resolve to a seller", asyn
   split["wind-sim.cleanhour.eth"]["hedera-account"] = "hedera:testnet:0.0.9999";
   assert.match((await idsFromEns("cleanhour.eth", reader(split))).error ?? "", /seller/);
   assert.match((await idsFromEns("not a name", reader())).error ?? "", /bad ENS root/);
+});
+
+test("a market without a battery name still resolves, with no battery account", async () => {
+  const none = structuredClone(RECORDS);
+  delete none["battery.cleanhour.eth"];
+  const { ids } = await idsFromEns("cleanhour.eth", reader(none));
+  assert.equal(ids?.accounts.battery, undefined);
+  assert.equal(ids?.ens?.battery, undefined);
 });

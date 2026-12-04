@@ -22,6 +22,12 @@ export const PLANTS: Plant[] = [
 
 export const plantByName = (name: string) => PLANTS.find((p) => p.name === name);
 
+/** The battery: its certificates come from the issuer's state-of-charge ledger, not from a meter. */
+export const STORAGE = { name: "battery-sim", ens: "battery", capacityKwh: 225, maxKw: 112.5, simulated: true, place: "Lagos", zone: "NG-LAGOS" } as const;
+export const isStorage = (name: string) => name === STORAGE.name;
+/** Any certificate source: a generation plant or the battery. */
+export const isSource = (name: string) => !!plantByName(name) || isStorage(name);
+
 export const RULES = {
   usdPerMWh: 3,
   scarceMultiplier: 1.25,
@@ -43,4 +49,4 @@ export const hashscan = {
   schedule: (id: string) => `${EXPLORER}/schedule/${id}`,
 };
 
-export const SIMULATED_NOTE = "roof-lagos is the only real plant; solar-sim and wind-sim are simulated.";
+export const SIMULATED_NOTE = "roof-lagos is the only real plant; solar-sim, wind-sim and the battery are simulated.";

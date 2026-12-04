@@ -3,7 +3,7 @@
 // Values are data: each one is checked against a strict shape before it is used.
 import { BaseError, ContractFunctionRevertedError, createPublicClient, decodeFunctionResult, encodeFunctionData, http, namehash, parseAbi, toHex, type Hex } from "viem";
 import { sepolia } from "viem/chains";
-import { PLANTS } from "./config.ts";
+import { PLANTS, STORAGE } from "./config.ts";
 import type { EnsNames, Ids, PlantRecord } from "./types.ts";
 
 export const UNIVERSAL_RESOLVER = "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe";
@@ -62,18 +62,21 @@ function lastReading(x: string): PlantRecord["lastReading"] {
 }
 
 /**
- * Resolve the market from `issuer.<root>` and `dc-lagos.<root>`, and each plant's facts from `<plant>.<root>`.
+ * Resolve the market from `issuer.<root>` and `dc-lagos.<root>`, each plant's facts from `<plant>.<root>`,
+ * and the battery's account from `battery.<root>` when it has one.
  * The seller's account is the one every plant name lists. Returns an error string when a required record is missing.
  */
 export async function idsFromEns(root: string, read: TextReader = sepoliaReader()): Promise<{ ids: Ids | null; error?: string }> {
   if (!NAME.test(root)) return { ids: null, error: `bad ENS root ${root}` };
   const issuer = `issuer.${root}`;
   const buyer = `dc-lagos.${root}`;
+  const battery = `${STORAGE.ens}.${root}`;
   const get = (name: string, keys: string[]) => Promise.all(keys.map((k) => read(name, k))).then((vs) => Object.fromEntries(keys.map((k, i) => [k, vs[i].trim()])));
   const PLANT_KEYS = ["hedera-account", "meter-topic", "tech", "capacity-kw", "place", "grid-zone", "last-reading"];
-  const [is, bu, ...plants] = await Promise.all([
+  const [is, bu, bat, ...plants] = await Promise.all([
     get(issuer, ["hedera-account", "certificate-collection", "usd-token", "market-topic", "audit-topic", "seller-audit-topic"]),
     get(buyer, ["hedera-account", "audit-topic"]),
+    get(battery, ["hedera-account"]),
     ...PLANTS.map((p) => get(`${p.name}.${root}`, PLANT_KEYS)),
   ]);
 
@@ -109,7 +112,9 @@ export async function idsFromEns(root: string, read: TextReader = sepoliaReader(
       lastReading: lastReading(r["last-reading"]),
     };
   });
-  const ens: EnsNames = { root, buyer, issuer, plants: records };
+  // The battery is optional: a market without one still resolves.
+  const batteryAccount = accountOf(bat["hedera-account"]);
+  const ens: EnsNames = { root, buyer, issuer, ...(batteryAccount ? { battery } : {}), plants: records };
   return {
     ids: {
       collection: need.collection!,
@@ -117,7 +122,7 @@ export async function idsFromEns(root: string, read: TextReader = sepoliaReader(
       market: need.market!,
       audit: { buyer: need.buyerAudit!, issuer: need.issuerAudit!, seller: need.sellerAudit! },
       meter,
-      accounts: { buyer: need.buyerAccount!, seller: need.seller!, issuer: need.issuerAccount! },
+      accounts: { buyer: need.buyerAccount!, seller: need.seller!, issuer: need.issuerAccount!, ...(batteryAccount ? { battery: batteryAccount } : {}) },
       ens,
     },
   };

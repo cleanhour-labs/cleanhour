@@ -95,6 +95,11 @@ export default async function OverviewPage() {
                 <span className="mt-1 block text-[13px] text-muted">
                   {cov.cleanHours} clean hours · baseline {cov.baselineMatchedShare}%
                 </span>
+                {cov.storage ? (
+                  <span className="mt-1 block text-[13px] text-muted">
+                    Battery: {cov.storage.withBattery} clean hours with it, {cov.storage.withoutBattery} without
+                  </span>
+                ) : null}
               </p>
             ) : null}
             {day.shifts.length ? (
