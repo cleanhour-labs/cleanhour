@@ -1,0 +1,135 @@
+@import "tailwindcss";
+
+/* Daylight palette, from the Figma foundations page (Cleanhour UI, 02 Foundations). */
+@theme {
+  --color-paper: #f6f5f1;
+  --color-surface: #ffffff;
+  --color-sunk: #edebe4;
+  --color-well: #e5e3dc;
+  --color-well-2: #dcdad2;
+  --color-ink: #15161a;
+  --color-ink-2: #4b4d55;
+  --color-muted: #6b6d75;
+  --color-night: #1d1f24;
+  --color-coral: #f2552c;
+  --color-coral-text: #b23a17;
+  --color-coral-wash: #fbe3db;
+  --color-green: #1e7a4e;
+  --color-green-wash: #ddede3;
+  --color-leaf: #8cc2a4;
+  --color-sun: #f2b533;
+
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+
+  --radius-window: 32px;
+  --radius-panel: 24px;
+}
+
+@layer base {
+  html {
+    background: var(--color-sunk);
+    color: var(--color-ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    font-family: var(--font-sans);
+    min-height: 100dvh;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+  .num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@layer components {
+  .line {
+    border-color: rgb(21 22 26 / 0.1);
+  }
+  .line-strong {
+    border-color: rgb(21 22 26 / 0.16);
+  }
+  .panel {
+    background: var(--color-surface);
+    border-radius: var(--radius-panel);
+    border: 1px solid rgb(21 22 26 / 0.08);
+  }
+  .panel-title {
+    font-family: var(--font-display);
+    font-weight: 600;
+    font-size: 20px;
+    line-height: 26px;
+    letter-spacing: -0.01em;
+  }
+  @media (min-width: 768px) {
+    .panel-title {
+      font-size: 22px;
+      line-height: 28px;
+    }
+  }
+
+  /* Hour cells. Every state has a second cue besides colour (dot, dash, hatch, outline). */
+  .cell {
+    position: relative;
+    border-radius: 6px;
+    aspect-ratio: 1;
+    display: block;
+    transition: transform 120ms ease-out;
+  }
+  a.cell:hover {
+    transform: scale(1.08);
+  }
+  .cell-real {
+    background: var(--color-green);
+  }
+  .cell-bought {
+    background: var(--color-leaf);
+  }
+  .cell-bought::after {
+    content: "";
+    position: absolute;
+    top: 18%;
+    right: 18%;
+    width: 22%;
+    height: 22%;
+    border-radius: 999px;
+    background: var(--color-green);
+  }
+  .cell-waiting {
+    background: var(--color-green-wash);
+    border: 1.5px dashed var(--color-green);
+  }
+  .cell-dirty {
+    background: repeating-linear-gradient(135deg, var(--color-coral) 0 3px, #f6876a 3px 6px);
+  }
+  .cell-future {
+    background: var(--color-paper);
+    border: 1px solid rgb(21 22 26 / 0.12);
+  }
+  .cell-now {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  .backdrop-blob {
+    position: fixed;
+    border-radius: 999px;
+    filter: blur(80px);
+    pointer-events: none;
+    z-index: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
+  }
+}

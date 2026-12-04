@@ -27,6 +27,23 @@ pnpm install
 cp .env.example .env   # fill in values
 ```
 
+## Web interface
+
+`apps/web` is the dashboard judges and operators use: Overview, Hours (7 x 24 grid with an hour panel), Plants, Decisions, Certificates (trace from reading to sale), Controls (budget, caps, buys waiting for a signature) and Audit.
+
+```
+pnpm web          # dev server on http://localhost:3000
+pnpm web:build    # production build
+pnpm --filter @cleanhour/web test
+```
+
+What is real and what is not:
+
+- **Today it shows sample data.** `apps/web/lib/sample.ts` builds a week from invented weather using the agents' own rules (seller pricing, issuer physics, the buyer's cheapest-offer rule, one daily budget). Every screen says "Sample data", and sample ids never link to HashScan.
+- **Testnet comes next** through the one seam in `apps/web/lib/data.ts`: it will read the audit, market and meter topics and the certificate collection from the Hedera mirror node, using public ids only. Then the same screens show testnet data and each id opens HashScan.
+- `roof-lagos` is the only real plant; `solar-sim` and `wind-sim` are simulated. The roof's public location is the rounded 6.51, 3.25 in Lagos.
+- The interface never holds a key. A large buy is signed from the operator console (`pnpm approve <scheduleId>`).
+
 ## How a certificate is issued
 
 1. **Reading.** Every hour the seller posts each plant's reading to that plant's meter topic on Hedera (HCS). Only the seller's key can post there. `roof-lagos` is a real rooftop (DeyeCloud 5-minute power frames, integrated over the hour). `solar-sim` (Epe) and `wind-sim` (offshore Lagos) are simulated from real Open-Meteo weather.

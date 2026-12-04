@@ -15,7 +15,9 @@
     "issuer": "tsx apps/issuer/src/main.ts",
     "seller": "tsx apps/seller/src/main.ts",
     "facilitator": "tsx apps/facilitator/src/main.ts",
-    "replay": "tsx scripts/replay-day.ts"
+    "replay": "tsx scripts/replay-day.ts",
+    "web": "pnpm --filter @cleanhour/web dev",
+    "web:build": "pnpm --filter @cleanhour/web build"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
