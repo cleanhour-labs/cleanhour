@@ -1,0 +1,8 @@
+# Never upload local state, keys or tooling to Vercel
+state/
+.env
+.env*.local
+.izie/
+.claude/
+node_modules/
+**/.next/

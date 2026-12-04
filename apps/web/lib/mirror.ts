@@ -1,0 +1,65 @@
+// Read-only Hedera mirror node access for the interface: public data, no keys, no writes.
+// Every request has a timeout, retries on 429 and 5xx, and is cached by Next for 30 seconds.
+import type { RawMsg } from "./live.ts";
+
+const BASE = (process.env.CLEANHOUR_MIRROR ?? "https://testnet.mirrornode.hedera.com").replace(/\/+$/, "");
+const TOPIC = /^0\.0\.\d{1,12}$/;
+
+interface MirrorPage {
+  messages: {
+    sequence_number: number;
+    consensus_timestamp: string;
+    message: string;
+    payer_account_id?: string;
+    chunk_info: { initial_transaction_id: { account_id?: string; transaction_valid_start?: string; nonce?: number }; number: number; total: number } | null;
+  }[];
+  links: { next: string | null };
+}
+
+async function get<T>(pathAndQuery: string): Promise<T | null> {
+  let last = "";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 400 * 2 ** attempt));
+    try {
+      const r = await fetch(BASE + pathAndQuery, { signal: AbortSignal.timeout(10_000), next: { revalidate: 30 } } as RequestInit);
+      if (r.status === 404) return null;
+      if (r.ok) return (await r.json()) as T;
+      last = `HTTP ${r.status}`;
+      if (r.status < 500 && r.status !== 429) break;
+    } catch (e) {
+      last = (e as Error).message;
+    }
+  }
+  throw new Error(`mirror node unreachable (${last})`);
+}
+
+/** Every message on a topic with consensus time at or after `sinceSec`, oldest first. */
+export async function topicSince(topic: string, sinceSec: number, maxPages = 40): Promise<RawMsg[]> {
+  if (!TOPIC.test(topic)) throw new Error(`bad topic id ${topic}`);
+  const out: RawMsg[] = [];
+  let next: string | null = `/api/v1/topics/${topic}/messages?limit=100&order=asc&timestamp=gte:${Math.floor(sinceSec)}`;
+  for (let i = 0; next && i < maxPages; i++) {
+    const page: MirrorPage | null = await get<MirrorPage>(next);
+    if (!page) break;
+    for (const m of page.messages) {
+      const c = m.chunk_info;
+      out.push({
+        seq: m.sequence_number,
+        consensus: m.consensus_timestamp,
+        payer: m.payer_account_id ?? c?.initial_transaction_id?.account_id,
+        message: m.message,
+        chunk: c && c.total > 1 ? { id: JSON.stringify(c.initial_transaction_id), number: c.number, total: c.total } : undefined,
+      });
+    }
+    next = page.links.next && page.links.next.startsWith("/api/v1/") ? page.links.next : null;
+  }
+  return out;
+}
+
+/** One certificate as the ledger has it now: its holder, and whether it was burned. Null when unknown. */
+export async function nftNow(collection: string, serial: number): Promise<{ owner: string; deleted: boolean } | null> {
+  if (!TOPIC.test(collection) || !Number.isInteger(serial) || serial < 1) return null;
+  const n = await get<{ account_id?: string | null; deleted?: boolean }>(`/api/v1/tokens/${collection}/nfts/${serial}`);
+  if (!n) return null;
+  return { owner: typeof n.account_id === "string" && TOPIC.test(n.account_id) ? n.account_id : "", deleted: n.deleted === true };
+}

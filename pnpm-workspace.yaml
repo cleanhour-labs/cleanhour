@@ -9,3 +9,5 @@ overrides:
 allowBuilds:
   esbuild: true
   protobufjs: false
+  # Pulled in by Privy; its install script is only a version check.
+  "@reown/appkit": false
