@@ -91,7 +91,8 @@ export async function paidFetchBase(what: string, url: string, init: RequestInit
       /* data only: an unreadable header just means no tx hash */
     }
   }
-  if (paidUnits > 0n && (res.ok || tx)) {
+  // Record every payment the client signed, even if the response failed: the daily cap must never undercount.
+  if (paidUnits > 0n) {
     const b = loadSpend();
     (b[day] ??= []).push({ at: new Date().toISOString(), what, units: paidUnits.toString(), tx });
     saveSpend(b);

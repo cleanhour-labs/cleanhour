@@ -88,6 +88,15 @@ app.get("/supply", (req, res, next) => {
   }
   next();
 });
+// /issue body too: with the settle-first flow a 400 after payment would still cost the seller the fee.
+app.post("/issue", (req, res, next) => {
+  const parsed = parseIssueRequest(req.body);
+  if (typeof parsed === "string") {
+    res.status(400).json({ error: parsed });
+    return;
+  }
+  next();
+});
 app.use(
   paymentMiddleware(
     {
@@ -108,7 +117,7 @@ app.use(
 app.post("/issue", async (req, res) => {
   const parsed = parseIssueRequest(req.body);
   if (typeof parsed === "string") {
-    res.status(400).json({ error: parsed }); // 4xx: the payment is not settled
+    res.status(400).json({ error: parsed }); // unreachable: checked before payment above
     return;
   }
   try {

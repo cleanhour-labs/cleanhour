@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { rateLimiter, refuse, type GuardPolicy } from "../src/guard.ts";
 
-const p: GuardPolicy = { network: "hedera:testnet", asset: "0.0.1", payees: ["0.0.10"], maxUnits: 1_000_000n };
+const p: GuardPolicy = { network: "hedera:testnet", asset: "0.0.1", payees: ["0.0.10"], maxUnits: 1_000_000n, minUnits: 100n };
 const ok = { scheme: "exact", network: "hedera:testnet", asset: "0.0.1", payTo: "0.0.10", amount: "300" };
 
 describe("facilitator serves only Cleanhour payments", () => {
@@ -14,6 +14,10 @@ describe("facilitator serves only Cleanhour payments", () => {
     expect(refuse({ ...ok, amount: "1000000" }, p)).toBeNull();
   });
   it("refuses a malformed amount", () => expect(refuse({ ...ok, amount: "1e9" }, p)).toBe("bad amount"));
+  it("refuses dust below the smallest fee (each settle costs our fee payer HBAR)", () => {
+    expect(refuse({ ...ok, amount: "99" }, p)).toMatch(/below the smallest fee/);
+    expect(refuse({ ...ok, amount: "100" }, p)).toBeNull();
+  });
 });
 
 describe("rate limit", () => {

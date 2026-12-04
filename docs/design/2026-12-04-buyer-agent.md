@@ -81,3 +81,17 @@
 8. **Decisions 4 Dec (morning):** ₦11,000 testnet kept; mainnet load unscaled (a job hour = $1.20 needs the signature); ~90 HBAR mainnet (issuer target 66 = two days at the measured 0.42 HBAR/cert, pre-flight margin 1.1); end-of-run `retireHeld()` (every certificate the buyer still holds, idempotent).
 9. **Planner, so a job hour fits the mainnet ₦3,000 budget:** job hours get the first claim on the budget, and the plan never counts on more large buys than can execute (one waiting at a time). Dirty hours carry a reason (budget / large-waiting / no-supply). Offline on 3 Dec: testnet ₦11,000 → schedule 07Z, budget stop 20Z, 20/24 vs 0/24; mainnet ₦3,000 → batch-inference 11:00, schedule 10Z ($1.20), budget stops from 08Z, 3/24 vs 0/24 (mainnet wind rarely reaches 100 kWh/h).
 10. **Live mode and the Hedera Agent Kit (4 Dec, team request).** `pnpm live` runs the same per-hour step in real time (catch-up on restart, a lock against a concurrent replay, recovery of a purchase interrupted between accept and submit). The buyer side's single-signer actions (allowance, fee float, vault funding, retirement return) now run as Hedera Agent Kit v4 tools with the kit's `HcsAuditTrailHook` on the buyer's topic; checked on testnet (amounts exact to the unit, the hook's entry visible on the topic). Multi-party steps (atomic sale, scheduled buy, burn) stay on the SDK. The kit declares Node ≥24.22.1; it runs on 24.18 here, but upgrade Node before deploying.
+
+## Code and security review (4 Dec)
+
+Scope: money, signing and parsing paths, secrets, and what becomes public with the repo. Found and fixed:
+
+| # | Finding | Severity | Fix |
+|---|---|---|---|
+| 1 | `/issue` body validated only after the fee settled (settle-first flow): a malformed request still cost the fee | low | validated before the payment step, like `/supply` |
+| 2 | `pnpm approve-buy` signed any schedule id blind; the human signature is the guardrail | medium | signs only a schedule the buyer recorded, after `verifyScheduledSale` (exact certificates, buyer, vault → seller, price) |
+| 3 | Our facilitator would settle dust payments to our accounts; exposed, that drains its fee payer (~0.002 HBAR each) | medium if exposed (localhost today) | refuses amounts below the smallest fee |
+| 4 | A Base payment whose response failed was not recorded; the $0.10/day cap could undercount | low | every signed payment is recorded |
+| 5 | Deye errors could print the request path incl. the app id query | low | query string stripped from errors |
+
+Checked and fine: the buyer checks every sale leg, validity window, payer and memo before signing; the seller checks schedule contents before co-signing; market messages are sender-checked by the mirror's payer; meter readings are read from HCS by pointer and physics is checked independently; the LLM gets only our own figures and never chooses an action; keys only in `.env`, never printed; the Launa URL never logged; the full git history has no keys, private URLs, wallet addresses, station id or personal email.

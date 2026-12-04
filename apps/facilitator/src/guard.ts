@@ -6,6 +6,7 @@ export interface GuardPolicy {
   asset: string; // the USD token
   payees: string[]; // our agent accounts
   maxUnits: bigint; // per payment
+  minUnits: bigint; // our smallest fee: below it, settling would cost our fee payer more HBAR than it's worth
 }
 
 export interface Requirements {
@@ -24,6 +25,7 @@ export function refuse(req: Requirements, p: GuardPolicy): string | null {
   if (!req.payTo || !p.payees.includes(req.payTo)) return `payTo ${req.payTo} is not a Cleanhour account`;
   if (!req.amount || !/^\d{1,30}$/.test(req.amount)) return "bad amount";
   if (BigInt(req.amount) > p.maxUnits) return `amount ${req.amount} above cap ${p.maxUnits}`;
+  if (BigInt(req.amount) < p.minUnits) return `amount ${req.amount} below the smallest fee ${p.minUnits}`;
   return null;
 }
 
