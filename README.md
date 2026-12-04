@@ -42,9 +42,9 @@ pnpm --filter @cleanhour/web test
 What is real and what is not:
 
 - **Testnet when connected.** `apps/web/lib/data.ts` reads the meter, market and audit topics from the Hedera testnet mirror node (public ids only, cached 30 s) and builds the same screens from them. Each id opens HashScan. A message counts only if the right agent's account paid for it, so a forged reading, offer or audit entry never shows. Hours the buyer did not run for are shown as dirty and say so.
-- **Sample data otherwise.** Without ids, `apps/web/lib/sample.ts` builds a week from invented weather using the agents' own rules. Every screen says "Sample data", and sample ids never link to HashScan. If testnet is set but can't be read, the screens fall back to sample data and say why.
+- **Sample data otherwise.** Without ids, `apps/web/lib/sample.ts` builds a week from invented weather using the agents' own rules. Every screen says "Sample data", and sample ids never link to HashScan. If testnet can't be read, the screens fall back to sample data and say why.
 
-To connect testnet, give the web app the public ids that `pnpm setup` wrote to `state/testnet.json` (no keys are in that file):
+The ids come from ENS by default, so a deploy needs no ids set. `apps/web/lib/ens.ts` reads the text records of `issuer`, `dc-lagos`, each plant and `battery` under `cleanhour.eth` on Sepolia, through the ENSv2 UniversalResolver, and checks every value's shape before using it. The battery is optional. To read your own setup instead, either variable below overrides ENS (they hold the public ids `pnpm setup` wrote to `state/testnet.json`; no keys are in that file):
 
 ```
 # local: apps/web/.env.local
@@ -54,7 +54,7 @@ CLEANHOUR_STATE_FILE=../../state/testnet.json
 CLEANHOUR_TESTNET_STATE={"accounts":{...},"usdToken":"0.0.x","collection":"0.0.x","topics":{...}}
 ```
 
-`CLEANHOUR_SOURCE=sample` forces sample data.
+`CLEANHOUR_ENS` sets another ENS root (`off` turns ENS off), `SEPOLIA_RPC_URL` sets the Sepolia RPC (a public node by default), and `CLEANHOUR_SOURCE=sample` forces sample data.
 
 The landing page (`/`) is public. The app pages need sign-in with Privy (email, Google or a wallet; a wallet is made for people who have none). The server checks Privy's access token against Privy's public keys, so no Privy secret is stored. Set the public app id where the app runs:
 
@@ -63,8 +63,11 @@ PRIVY_APP_ID=<your Privy app id>
 ```
 
 Without it, `/login` says sign-in is not set up and offers a labelled demo.
-- `roof-lagos` is the only real plant; `solar-sim` and `wind-sim` are simulated. The roof's public location is the rounded 6.51, 3.25 in Lagos.
-- The interface never holds a key. A large buy is signed from the operator console (`pnpm approve <scheduleId>`).
+
+Also:
+
+- `roof-lagos` is the only real plant; `solar-sim`, `wind-sim` and the battery are simulated. The roof's public location is the rounded 6.51, 3.25 in Lagos.
+- The interface never holds a key. A large buy is signed from the operator console (`pnpm approve-buy <scheduleId>`).
 
 ## How a certificate is issued
 
