@@ -21,6 +21,7 @@ const policy: GuardPolicy = {
   asset: usdToken(),
   payees: (["issuer", "seller", "treasury"] as const).map((r) => st.accounts[r]).filter((a): a is string => !!a),
   maxUnits: toUnits(cfg.approvalThresholdUSD), // no single x402 payment above the approval threshold
+  minUnits: [toUnits(cfg.supplyFeeUSD), toUnits(cfg.issuanceFeeUSD)].reduce((a, b) => (a < b ? a : b)),
 };
 
 const signer = toFacilitatorHederaSigner({

@@ -7,9 +7,12 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@cleanhour/energy": "workspace:*",
+    "@cleanhour/ens": "workspace:*",
     "@cleanhour/hedera": "workspace:*",
     "@cleanhour/market": "workspace:*",
     "@cleanhour/paid": "workspace:*",
+    "@hashgraph/hedera-agent-kit": "^4.2.0",
     "@hiero-ledger/sdk": "2.91.0"
   },
   "devDependencies": {

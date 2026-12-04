@@ -9,7 +9,6 @@
   "scripts": {
     "setup": "tsx scripts/setup.ts",
     "e2e": "tsx scripts/e2e.ts",
-    "approve": "tsx scripts/approve.ts",
     "test": "pnpm -r test",
     "typecheck": "pnpm --filter @cleanhour/hedera exec tsc -p .",
     "issuer": "tsx apps/issuer/src/main.ts",
@@ -17,7 +16,14 @@
     "facilitator": "tsx apps/facilitator/src/main.ts",
     "replay": "tsx scripts/replay-day.ts",
     "web": "pnpm --filter @cleanhour/web dev",
-    "web:build": "pnpm --filter @cleanhour/web build"
+    "web:build": "pnpm --filter @cleanhour/web build",
+    "ens:setup": "tsx scripts/ens-setup.ts",
+    "ens:resolve": "tsx scripts/ens-resolve.ts",
+    "ens:isolation": "tsx scripts/ens-isolation.ts",
+    "approve-buy": "tsx scripts/approve.ts",
+    "retire-held": "tsx scripts/retire-held.ts",
+    "testnet:fresh": "tsx scripts/testnet-fresh.ts",
+    "live": "tsx scripts/live.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -27,6 +33,7 @@
   "dependencies": {
     "@cleanhour/hedera": "workspace:*",
     "@cleanhour/paid": "workspace:*",
-    "@cleanhour/market": "workspace:*"
+    "@cleanhour/market": "workspace:*",
+    "@cleanhour/ens": "workspace:*"
   }
 }

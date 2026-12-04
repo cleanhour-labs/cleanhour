@@ -1,5 +1,5 @@
 // The buyer's budget: dc-lagos-treasury's allowance to the buyer agent, plus the 2-of-2 vault's balance.
-import { AccountAllowanceApproveTransaction, TransferTransaction } from "@hiero-ledger/sdk";
+import { kit, kitAmount } from "./agentkit.ts";
 import { cfg } from "./config.ts";
 import { party, usdToken, vaultId } from "./client.ts";
 import { allowance, tokenBalance, waitFor } from "./mirror.ts";
@@ -15,11 +15,13 @@ export async function setBudget(amountUSD: string): Promise<string> {
   const buyer = party("buyer");
   const usd = usdToken();
   const units = toUnits(amountUSD);
-  const resp = await new AccountAllowanceApproveTransaction()
-    .approveTokenAllowance(usd, treasury.id, buyer.id, units)
-    .execute(treasury.client);
-  await resp.getReceipt(treasury.client);
-  const txId = resp.transactionId.toString();
+  // Hedera Agent Kit tool (audited to the buyer's topic by the kit's HcsAuditTrailHook).
+  const txId = await kit(treasury, "approve_token_allowance_tool", {
+    ownerAccountId: treasury.id.toString(),
+    spenderAccountId: buyer.id.toString(),
+    tokenApprovals: [{ tokenId: usd, amount: kitAmount(units) }],
+    transactionMemo: "dc-lagos daily budget",
+  }, auditTopic("buyer"));
   await waitFor(() => allowance(treasury.id.toString(), buyer.id.toString(), usd), (a) => a.granted === units && a.remaining === units);
   await audit(auditTopic("buyer"), treasury, "dc-lagos-treasury", "budget.set", `budget:${txId}`, { allowance: amountUSD, tx: txId });
   return txId;
@@ -34,13 +36,12 @@ export async function topUpVault(minUnits: bigint): Promise<string | null> {
   if (bal >= minUnits) return null;
   const topUp = toUnits(cfg.vaultTopUpUSD);
   const amount = topUp > minUnits - bal ? topUp : minUnits - bal;
-  const resp = await new TransferTransaction()
-    .addTokenTransfer(usd, treasury.id, -amount)
-    .addTokenTransfer(usd, vault, amount)
-    .setTransactionMemo("fund dc-lagos vault")
-    .execute(treasury.client);
-  await resp.getReceipt(treasury.client);
-  const txId = resp.transactionId.toString();
+  const txId = await kit(treasury, "transfer_fungible_token_tool", {
+    tokenId: usd,
+    senderAccountId: treasury.id.toString(),
+    transfers: [{ accountId: vault, amount: kitAmount(amount) }],
+    transactionMemo: "fund dc-lagos vault",
+  }, auditTopic("buyer"));
   await waitFor(() => tokenBalance(vault, usd), (b) => b >= minUnits);
   await audit(auditTopic("buyer"), treasury, "dc-lagos-treasury", "vault.fund", `vault:${txId}`, { amount: fromUnits(amount), tx: txId });
   return txId;

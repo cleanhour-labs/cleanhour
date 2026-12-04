@@ -3,7 +3,7 @@
 - **Tier:** 3 (payments on Hedera and Base, NFT sales, allowance changes). **Prototype mode**: capacity, load balancing and scaling skipped. Idempotency, timeouts, secrets, input validation and spend caps are kept.
 - **Goal:** sellers post priced offers for their certificates; the buyer pays per call for the issuer's supply feed, pays once a day for an FX rate that resizes its USD cap from a naira budget, and makes spot buys. Every step is on-chain and audited.
 - **Done when** a replayed day shows offers, paid feed calls, the daily rate call resizing the cap, spot buys and their audit entries.
-- **Builds on:** M1 sale/budget/approval, M2 seller/issuer/x402. RESULTS.md: opencheap (wrong model id → 404 before 402; ~5 s per call), Base x402 is gasless for the payer (EIP-3009).
+- **Builds on:** M1 sale/budget/approval, M2 seller/issuer/x402. Pre-build tool checks: opencheap (wrong model id → 404 before 402; ~5 s per call), Base x402 is gasless for the payer (EIP-3009).
 - **Checked against** the project design doc ("Changes after review", paid-call list, follow-ups, mainnet facilitator).
 
 ## 1. Components
@@ -86,7 +86,7 @@ agents ──x402 $0.001 (Base)──▶ opencheap LLM   (fallback: API key, log
 - Base (real USDC): 1 rate call $0.005 + 1–3 LLM calls $0.001–0.003.
 - New dependencies: `@x402/evm` (Base exact client) and `viem` (needed in M4 anyway).
 
-## Open questions
+## Open questions (answered at review, see below)
 
 1. Pricing rule (×1.25 when hour < 50 % of the day's best): OK?
 2. Daily budgets ₦10,000 testnet / ₦3,000 mainnet: OK?
@@ -94,7 +94,7 @@ agents ──x402 $0.001 (Base)──▶ opencheap LLM   (fallback: API key, log
 4. LLM fallback: which provider and key for `LLM_API_KEY` (any OpenAI-compatible endpoint)? Without one, the fallback logs "unavailable" and the LLM step is skipped.
 5. Replay 3 Dec on the existing certificates (no new mints): OK?
 
-> **Design ready for review. Saved to `docs/design/2026-12-04-market-paid-calls.md`. I will not write M3 code until you approve.**
+> **Status:** approved by the team before any code was written; the changes made at review and during the build are listed below.
 
 ## Approved 4 Dec with changes, and changes made during the build
 

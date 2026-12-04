@@ -39,7 +39,8 @@ const own: FacilitatorSpec = { name: "own", url: process.env.OWN_FACILITATOR_URL
 const NETS = {
   testnet: {
     hederaNetwork: "testnet",
-    x402Network: "hedera:testnet" as `${string}:${string}`,
+    x402Network: "hedera:testnet" as `${string}:${string}`, // also the CAIP-2 prefix of Hedera account ids
+    evmChainId: 296, // Hedera's EVM chain id (ENSIP-28 / ERC-7930)
     mirror: "https://testnet.mirrornode.hedera.com/api/v1",
     explorer: "https://hashscan.io/testnet",
     operatorEnv: "HEDERA_OPERATOR", // funder: HEDERA_OPERATOR_ID / HEDERA_OPERATOR_KEY
@@ -53,19 +54,29 @@ const NETS = {
     treasurySeedUSD: "1000.00", // operator -> dc-lagos-treasury, once
     sellerSeedUSD: "5.00", // operator -> seller, for issuance fees
     issuanceFeeUSD: "0.0003", // per /issue call: early/late roof hours batch 2-3 at a time
+    certChunkKwh: 100, // a plant-hour is issued as certificates of at most this many kWh
     supplyFeeUSD: "0.0001", // per /supply call, paid by the buyer
-    dailyBudgetNGN: 10_000, // buyer budget; converted to the USD cap at the day's rate
+    dailyBudgetNGN: 11_000, // buyer budget; converted to the USD cap at the day's rate (M5: 10,000 → 11,000 so a job hour is scheduled AND the budget binds; checked on the 3 Dec run)
+    // dc-lagos load (M5): base every hour + flexible jobs; window = Lagos hour indexes 0..23 (0 = 00:00 Lagos)
+    buyerLoad: {
+      baseKwh: 100,
+      jobs: [
+        { id: "batch-inference", kWh: 300, hours: 2, earliest: 0, deadline: 17 },
+        { id: "nightly-training", kWh: 300, hours: 1, earliest: 18, deadline: 23 },
+      ],
+    },
     buyerFloatUSD: "1.00", // buyer-held USD for x402 fees (x402 can't spend an allowance)
     plants: {
       "roof-lagos": roof,
       "solar-sim": { tech: "solar", capacityKw: 2000, simulated: true, ...solarAt },
       "wind-sim": { tech: "wind", capacityKw: 1500, simulated: true, ...windAt },
     } as Record<string, PlantSpec>,
-    initialHbar: { issuer: 60, seller: 10, buyer: 20, treasury: 10, vault: 2, facilitator: 10 }, // a mint costs ~0.405 HBAR
+    initialHbar: { issuer: 150, seller: 20, buyer: 30, treasury: 10, vault: 2, facilitator: 10 }, // ~150 certs/day at ~0.4 HBAR each (<=100 kWh certificates)
   },
   mainnet: {
     hederaNetwork: "mainnet",
     x402Network: "hedera:mainnet" as `${string}:${string}`,
+    evmChainId: 295,
     mirror: "https://mainnet-public.mirrornode.hedera.com/api/v1",
     explorer: "https://hashscan.io/mainnet",
     operatorEnv: "HEDERA_MAINNET_OPERATOR", // funder only: HEDERA_MAINNET_OPERATOR_ID / _KEY
@@ -78,8 +89,18 @@ const NETS = {
     treasurySeedUSD: "9.00",
     sellerSeedUSD: "0.50",
     issuanceFeeUSD: "0.0003",
+    certChunkKwh: 100,
     supplyFeeUSD: "0.0001",
     dailyBudgetNGN: 3_000,
+    // Same load as testnet (not scaled): a job hour (400 kWh = 1.20 USD) must still need the 2-of-2 on mainnet,
+    // and the 750 kW solar-sim's sunny hours (~435 kWh) can cover it.
+    buyerLoad: {
+      baseKwh: 100,
+      jobs: [
+        { id: "batch-inference", kWh: 300, hours: 2, earliest: 0, deadline: 17 },
+        { id: "nightly-training", kWh: 300, hours: 1, earliest: 18, deadline: 23 },
+      ],
+    },
     buyerFloatUSD: "0.10",
     // Scaled down so the sunniest hour prices just above the 1.00 USD approval threshold
     // (3 Dec peak: 435 kWh = 1.31 USD) and even a perfect hour (600 kWh = 1.80 USD) fits the daily cap.
@@ -88,7 +109,8 @@ const NETS = {
       "solar-sim": { tech: "solar", capacityKw: 750, simulated: true, ...solarAt },
       "wind-sim": { tech: "wind", capacityKw: 400, simulated: true, ...windAt },
     } as Record<string, PlantSpec>,
-    initialHbar: { issuer: 25, seller: 3, buyer: 4, treasury: 2, vault: 1, facilitator: 3 }, // issuer: ~45 certs/day x 0.45
+    // ~90 HBAR funded: issuer covers two full days (~74 certs/day x 0.42 measured = ~31/day) + the pre-flight margin.
+    initialHbar: { issuer: 66, seller: 4, buyer: 5, treasury: 3, vault: 1, facilitator: 3 },
   },
 };
 
@@ -115,6 +137,9 @@ export const physics = {
   batchValueMultiple: 3n, // send when queue value >= 3 x fee
 };
 
+/** HTS limits per transaction (mint and NFT transfers). */
+export const hts = { maxMintPerTx: 10, maxNftTransfersPerTx: 10 };
+
 /** Market rules (not network-specific). */
 export const market = {
   scarceShare: 0.5, // an hour below 50 % of the plant's best hour so far that day is scarce
@@ -126,10 +151,10 @@ export const market = {
 
 /** Measured HBAR costs (testnet, Dec 2026) for the pre-flight check, with a safety margin applied on top. */
 export const hbarCost = {
-  certificate: 0.45, // issuer: mint ~0.405 + delivery transfer + audit message
+  certificate: 0.42, // issuer, measured on testnet 4 Dec: 150 certs = 62.6 HBAR (mint, delivery, audit, burn)
   topicMessage: 0.001, // seller: one reading or audit message
   settle: 0.002, // facilitator fee payer: one x402 transfer
-  margin: 1.25,
+  margin: 1.1,
 };
 
 export const issuerPort = Number(process.env.ISSUER_PORT ?? 4021);

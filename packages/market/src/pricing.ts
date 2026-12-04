@@ -9,9 +9,12 @@ export interface Priced {
   rule: "scarce" | "normal";
 }
 
-/** `bestKwhSoFar` = the plant's largest hour so far that Lagos day, this hour included. */
-export function priceOffer(kWh: string, bestKwhSoFar: number, baseUsdPerMWh = cfg.usdPerMWh): Priced {
-  const scarce = Number(kWh) < bestKwhSoFar * market.scarceShare;
+/**
+ * Price of one certificate of `kWh`. Scarcity is judged on the HOUR's total (`hourKwh`, default = kWh) against
+ * `bestKwhSoFar` = the plant's largest certified hour so far that Lagos day, this hour included.
+ */
+export function priceOffer(kWh: string, bestKwhSoFar: number, baseUsdPerMWh = cfg.usdPerMWh, hourKwh = Number(kWh)): Priced {
+  const scarce = hourKwh < bestKwhSoFar * market.scarceShare;
   const rateUnits = scarce ? (toUnits(baseUsdPerMWh) * BigInt(Math.round(market.scarceMultiplier * 100))) / 100n : toUnits(baseUsdPerMWh);
   const wh = kwhToWh(kWh);
   let units = (wh * rateUnits + 999_999n) / 1_000_000n; // ceil; 1 MWh = 1e6 Wh

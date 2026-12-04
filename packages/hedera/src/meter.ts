@@ -54,8 +54,14 @@ export async function postReading(r: Reading): Promise<{ seq: number; txId: stri
 
 /** A reading by meter sequence number, with its consensus time. null if missing or malformed. */
 export async function getReading(plant: string, seq: number): Promise<{ reading: Reading; consensusAt: Date } | null> {
+  return getReadingAt(meterTopic(plant), seq);
+}
+
+/** Same, from an explicit topic id (the buyer takes it from the plant's ENS record, not from our state). */
+export async function getReadingAt(topic: string, seq: number): Promise<{ reading: Reading; consensusAt: Date } | null> {
+  if (!/^0\.0\.\d+$/.test(topic) || !Number.isSafeInteger(seq) || seq < 1) return null;
   const m = await get<{ message: string; consensus_timestamp: string; chunk_info: { total: number } | null }>(
-    `/topics/${meterTopic(plant)}/messages/${seq}`,
+    `/topics/${topic}/messages/${seq}`,
   );
   if (!m || (m.chunk_info && m.chunk_info.total > 1)) return null;
   const reading = parseReading(b64(m.message).toString("utf8"));

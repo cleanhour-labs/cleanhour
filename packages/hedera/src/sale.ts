@@ -17,18 +17,18 @@ import { audit } from "./audit.ts";
 import { loadState } from "./state.ts";
 import { fromUnits } from "./money.ts";
 import { byteLength } from "./certificate.ts";
-import { market } from "./config.ts";
+import { hts, market } from "./config.ts";
 
 /** Sale bytes are frozen for ONE node, so they fit one HCS message (~600 B base64). */
 export const SALE_NODE = new AccountId(3);
 
 export interface SaleTerms {
-  serial: number;
+  serials: number[]; // all certificates of one hour's purchase, <= 10 (HTS NFT transfers per tx)
   seller: string;
   buyer: string;
   payer: string; // account the USD leaves: dc-lagos-treasury (approved) for spot sales
-  priceUnits: bigint;
-  offerId: string;
+  priceUnits: bigint; // total for the bundle
+  ref: string; // bundle id (or a test reference); goes in the memo
 }
 export interface SaleIds {
   collection: string;
@@ -38,8 +38,8 @@ export interface SaleIds {
 export class BudgetError extends Error {}
 export class OfferMismatch extends Error {}
 
-export const saleMemo = (t: Pick<SaleTerms, "serial" | "offerId">) => {
-  const m = `buy:${t.serial}:${t.offerId}`;
+export const saleMemo = (t: Pick<SaleTerms, "ref">) => {
+  const m = `buy:${t.ref}`;
   if (byteLength(m) > 100) throw new Error("memo over 100 bytes");
   return m;
 };
@@ -47,8 +47,10 @@ export const saleMemo = (t: Pick<SaleTerms, "serial" | "offerId">) => {
 /** Pure: the exact transaction both sides expect. */
 export function buildSaleTx(t: SaleTerms, ids: SaleIds): TransferTransaction {
   if (t.priceUnits <= 0n) throw new Error("price must be > 0");
-  return new TransferTransaction()
-    .addNftTransfer(new NftId(TokenId.fromString(ids.collection), t.serial), t.seller, t.buyer)
+  if (!t.serials.length || t.serials.length > hts.maxNftTransfersPerTx) throw new Error(`a sale carries 1..${hts.maxNftTransfersPerTx} certificates`);
+  let tx = new TransferTransaction();
+  for (const serial of t.serials) tx = tx.addNftTransfer(new NftId(TokenId.fromString(ids.collection), serial), t.seller, t.buyer);
+  return tx
     .addApprovedTokenTransfer(ids.usd, t.payer, -t.priceUnits)
     .addTokenTransfer(ids.usd, t.seller, t.priceUnits)
     .setTransactionId(TransactionId.generate(AccountId.fromString(t.buyer)))
@@ -101,17 +103,19 @@ export function checkSaleLegs(tt: TransferTransaction, t: SaleTerms, ids: SaleId
   };
   if (tt.hbarTransfersList.length) fail("unexpected HBAR leg");
   const nfts = (tt as unknown as { _nftTransfers: NftLeg[] })._nftTransfers;
-  if (nfts.length !== 1) fail("expected exactly one NFT leg");
-  const n = nfts[0];
-  if (n.tokenId.toString() !== ids.collection || n.serialNumber.toString() !== String(t.serial)) fail("wrong certificate");
-  if (n.senderAccountId.toString() !== t.seller || n.receiverAccountId.toString() !== t.buyer || n.isApproved) fail("wrong NFT parties");
+  if (nfts.length !== t.serials.length) fail(`expected exactly ${t.serials.length} NFT legs`);
+  const want = new Set(t.serials.map(String));
+  for (const n of nfts) {
+    if (n.tokenId.toString() !== ids.collection || !want.delete(n.serialNumber.toString())) fail("wrong certificate");
+    if (n.senderAccountId.toString() !== t.seller || n.receiverAccountId.toString() !== t.buyer || n.isApproved) fail("wrong NFT parties");
+  }
   const legs = (tt as unknown as { _tokenTransfers: Leg[] })._tokenTransfers;
   if (legs.length !== 2) fail("expected exactly two USD legs");
-  const want = [
+  const usdWant = [
     { account: t.payer, amount: (-t.priceUnits).toString(), approved: payerApproved },
     { account: t.seller, amount: t.priceUnits.toString(), approved: false },
   ];
-  for (const w of want) {
+  for (const w of usdWant) {
     const leg = legs.find((l) => l.accountId.toString() === w.account);
     if (!leg || leg.tokenId.toString() !== ids.usd || leg.amount.toString() !== w.amount || leg.isApproved !== w.approved)
       fail(`USD leg for ${w.account} differs`);
@@ -147,12 +151,14 @@ export async function acceptSale(bytes: Uint8Array, t: SaleTerms, extra: Record<
   const buyer: Party = party("buyer");
   const i = ids();
   const tx = verifyOffer(bytes, t, i);
-  const owner = await waitFor(() => nft(i.collection, t.serial), (n) => n?.owner === t.seller, 5);
-  if (owner?.owner !== t.seller) throw new OfferMismatch(`certificate ${t.serial} is not held by the seller`);
+  for (const serial of t.serials) {
+    const owner = await waitFor(() => nft(i.collection, serial), (n) => n?.owner === t.seller, 5);
+    if (owner?.owner !== t.seller) throw new OfferMismatch(`certificate ${serial} is not held by the seller`);
+  }
   const { remaining } = await allowance(t.payer, t.buyer, i.usd);
   if (remaining < t.priceUnits) {
-    await audit(auditTopic("buyer"), buyer, "buyer", "reject", `reject:budget:${t.offerId}`, {
-      serial: t.serial,
+    await audit(auditTopic("buyer"), buyer, "buyer", "reject", `reject:budget:${t.ref}`, {
+      serials: t.serials,
       price: fromUnits(t.priceUnits),
       remaining: fromUnits(remaining),
       reason: "over budget",
@@ -162,10 +168,10 @@ export async function acceptSale(bytes: Uint8Array, t: SaleTerms, extra: Record<
   await tx.sign(buyer.key);
   const { txId } = await submitSigned(tx, buyer.client);
   await audit(auditTopic("buyer"), buyer, "buyer", "buy", `buy:${txId}`, {
-    serial: t.serial,
+    serials: t.serials,
     seller: t.seller,
     price: fromUnits(t.priceUnits),
-    offerId: t.offerId,
+    ref: t.ref,
     tx: txId,
     ...extra,
   });

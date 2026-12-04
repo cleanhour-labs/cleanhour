@@ -16,7 +16,7 @@ export async function postMarket(by: Party, msg: MarketMsg): Promise<{ seq: numb
   const resp = await new TopicMessageSubmitTransaction()
     .setTopicId(marketTopic())
     .setMessage(JSON.stringify(msg))
-    .setMaxChunks(4)
+    .setMaxChunks(8)
     .execute(by.client);
   const r = await resp.getReceipt(by.client);
   return { seq: r.topicSequenceNumber?.toNumber() ?? -1, txId: resp.transactionId.toString() };

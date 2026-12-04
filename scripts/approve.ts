@@ -1,16 +1,37 @@
-// Human cosign for a pending large buy: pnpm approve <scheduleId>
-import { approve, closeAll, keyFor, link, scheduleStatus } from "@cleanhour/hedera";
+// Human cosign for a pending large buy: pnpm approve-buy <scheduleId>
+// Never signs blind: the schedule must be one the buyer agent recorded, and its contents must be exactly that
+// purchase (these certificates to the buyer, paid from the vault to the seller, at the recorded price).
+import fs from "node:fs";
+import path from "node:path";
+import { OfferMismatch, ROOT, approve, cfg, closeAll, fromUnits, keyFor, link, loadState, scheduleStatus, verifyScheduledSale } from "@cleanhour/hedera";
 
 const id = process.argv[2];
 if (!id || !/^\d+\.\d+\.\d+$/.test(id)) {
-  console.error("usage: pnpm approve <scheduleId>");
+  console.error("usage: pnpm approve-buy <scheduleId>");
   process.exit(1);
 }
 try {
-  console.log("before:", await scheduleStatus(id));
-  const tx = await approve(id, keyFor("human"));
-  console.log(tx ? `signed ${link.tx(tx)}` : "nothing to sign (already signed or executed)");
-  console.log("after:", await scheduleStatus(id), link.schedule(id));
+  const bookFile = path.join(ROOT, "state", `${cfg.network}-buyer.json`);
+  const book = fs.existsSync(bookFile)
+    ? (JSON.parse(fs.readFileSync(bookFile, "utf8")) as { buys: Record<string, { hour: string; serials: number[]; kWh: number; priceUnits: string; scheduleId?: string; status: string }> })
+    : { buys: {} };
+  const found = Object.entries(book.buys).find(([, b]) => b.scheduleId === id);
+  if (!found) throw new OfferMismatch(`schedule ${id} is not a purchase the buyer agent recorded: not signing`);
+  const [bundle, b] = found;
+  const st = loadState();
+  const status = await scheduleStatus(id);
+  if (status.executed) {
+    console.log(`already executed at ${status.executed}: nothing to sign ${link.schedule(id)}`);
+  } else {
+    await verifyScheduledSale(id, { serials: b.serials, seller: st.accounts.seller!, buyer: st.accounts.buyer!, priceUnits: BigInt(b.priceUnits), ref: bundle });
+    console.log(`checked: ${b.serials.length} certificate(s), ${b.kWh} kWh for ${b.hour} → buyer ${st.accounts.buyer}; ${fromUnits(BigInt(b.priceUnits))} USD from the vault ${st.accounts.vault} → seller ${st.accounts.seller}`);
+    const tx = await approve(id, keyFor("human"));
+    console.log(tx ? `signed ${link.tx(tx)}` : "nothing to sign (already signed)");
+    console.log("after:", await scheduleStatus(id), link.schedule(id));
+  }
+} catch (e) {
+  console.error(`not approved: ${(e as Error).message}`);
+  process.exitCode = 1;
 } finally {
   closeAll();
 }

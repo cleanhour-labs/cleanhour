@@ -6,6 +6,8 @@ Built for ETHGlobal Agentic Markets. Work in progress.
 
 > Certificates are demo attestations, not accredited registry certificates.
 
+**Building on Cleanhour (proof page, dashboard)?** Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): every topic, record and message format, and how to build the 24-hour proof page from public data. Design decisions per milestone are in [docs/design/](docs/design/).
+
 ## Agents
 
 - **Issuer**: runs physics checks on meter readings, mints certificates, charges fees over x402.
@@ -106,7 +108,7 @@ Everything between the seller and the buyer goes through one HCS **market topic*
    - Offers are spot only (an hour that has already been certified) and expire after 24 h.
 2. **Supply feed.** The buyer pays the issuer 0.0001 USD per call (x402 on Hedera) for `GET /supply?zone=NG-LAGOS&from=&to=`: certificates the seller still holds, each with a live offer that matches the certificate's own data.
 3. **Accept → sale.** The buyer posts `accept {offerId}`. The seller replies on the topic with the sale transaction it has signed (NFT seller → buyer, USD treasury allowance → seller). Those bytes are frozen for one node and expire 120 s after their valid start. The buyer checks every leg before adding its own signature, so posted bytes can't be used for anything else.
-4. **Large buys** (over 1.00 USD) are paid from the 2-of-2 vault through a scheduled transaction. The seller checks the schedule's contents before co-signing, and it executes only after the human signs (`pnpm approve <scheduleId>`).
+4. **Large buys** (over 1.00 USD) are paid from the 2-of-2 vault through a scheduled transaction. The seller checks the schedule's contents before co-signing, and it executes only after the human signs (`pnpm approve-buy <scheduleId>`). The approve script never signs blind: it signs only a schedule the buyer agent recorded, after checking it moves exactly those certificates to the buyer, paid from the vault to the seller at the recorded price.
 
 Readers accept a market message only from the agent allowed to send that type (checked against the account that paid for the message, not a field in it).
 
@@ -119,3 +121,56 @@ The budget is set in naira. Once per Lagos day the buyer pays CoinGecko's x402 A
 The LLM (opencheap over x402 on Base) only explains decisions already made in code. Its text is logged as data, and when it fails the buyer logs "llm unavailable" and carries on.
 
 `pnpm replay 2026-12-03 --minutes 12` runs a whole Lagos day on a simulated clock, with every transaction real.
+
+## Agent identities on ENS (Sepolia)
+
+Every agent is an ENSv2 name under `cleanhour.eth` on Sepolia: `issuer`, `dc-lagos` (the buyer), `roof-lagos`, `solar-sim` and `wind-sim`. Each name has **its own PermissionedResolver**: ENSv2 scopes a record-setter role by record key, not by name, so a shared resolver would let one plant's key rewrite another plant's records.
+
+| Record | What it holds |
+|---|---|
+| `agent-context`, `agent-endpoint[web]` (ENSIP-26) | what the agent does, where to reach it |
+| `hedera-account` | its Hedera account as CAIP-10, e.g. `hedera:testnet:0.0.x` |
+| `accounts[296]` + proof (ENSIP-28, data) | the agent's signing key, with an EIP-712 consent signed by that key (90 days) |
+| `payment-preference` (ENSIP-31, data) | the USD token on Hedera, as an ERC-7930 address |
+| `uaid` (HCS-14) | its Universal Agent ID, generated locally |
+| plants: `grid-zone`, `tech`, `capacity-kw`, `lat`, `lon`, `place`, `meter-topic`, `last-reading` | what the buyer checks offers against (location rounded) |
+
+**Being exact about the drafts:** ENSIP-28 and ENSIP-31 define EVM accounts and EVM chain ids only. Hedera has EVM chain ids (295 mainnet, 296 testnet) and our agents use ECDSA keys, so the consent proves the **agent's signing key** belongs to the name, and the native `0.0.x` account is in `hedera-account`. Using chain 295/296 and the token's long-zero address in ENSIP-31 is our reading of ERC-7930 for Hedera; the spec doesn't state it.
+
+**Delegation:** each plant has a Sepolia-only meter key that may write `meter-topic` and `last-reading` on its own name, and nothing else (`grantSetterRoles`; `grantRoles` always reverts). The seller service updates `last-reading` after each reading. `pnpm ens:isolation` proves on-chain that the roof key can't write the roof's other records or any record of another plant.
+
+```
+pnpm ens:setup       # idempotent: name, subnames, resolvers, records, meter-key grants
+pnpm ens:resolve     # fresh process, UniversalResolver only; checks consent proofs and UAIDs
+pnpm ens:isolation   # the permission test
+```
+
+## How the buyer decides (dc-lagos)
+
+The buyer is a Lagos data center's agent: a base load of 100 kWh every hour plus flexible jobs (a 2-hour batch-inference job that may run any time before 18:00, a 1-hour training job between 18:00 and 24:00). An hour is **clean** when the certificates bought for it cover its load.
+
+- **Certificates are at most 100 kWh each**, so a buyer can match its load instead of buying a whole plant-hour. One hour's purchase (up to 10 certificates) settles in ONE atomic transfer.
+- **Plan without hindsight.** At the start of the day it forecasts each plant's output from Open-Meteo's **day-ahead** forecast (the run issued the day before), with each plant's facts read from its ENS name, and prices it with the sellers' published rule.
+- **Shift.** Each job goes where covering it is cheapest. If no clean supply can cover it at its default time, it moves (e.g. batch-inference from 00:00 to the midday solar peak). Started jobs never move.
+- **Buy or accept dirty.** Every hour it re-plans with the real offers. Hours where a job was placed get the first claim on the budget (the job moved there for its clean supply); then the cheapest-to-cover hours that fit what's left are bought. The rest are accepted as dirty, with the reason logged: budget, a large buy already waiting, or no clean supply. Purchases over 1.00 USD for an hour wait for the human's 2-of-2 signature (one at a time); spot buys continue meanwhile.
+- **Check every offer itself**, beyond the issuer: the plant's ENS name (same grid zone, its Hedera account is the seller, valid consent), the certificate on-chain (plant, hour, kWh, still held, not burned), the reading on the meter topic named in ENS (posted after its hour), and physics with its own weather.
+- **Retire at once:** bought certificates go back to the issuer with a claim memo and are burned. At the end of every run the buyer also retires every certificate it still holds (e.g. a large buy the human signed after the run ended); `pnpm retire-held` does the same on demand.
+- **The LLM only explains** close calls and the end of the day. Offer notes, ENS values and model output are data: the dishonest seller's fake offer carries an instruction in its note, and the buyer logs it and ignores it.
+
+At the end of the day it logs clean hours against a baseline (the cheapest single certificate each hour, no shifting, same budget).
+
+## Hedera Agent Kit
+
+The buyer side's own actions run as **Hedera Agent Kit** tools (`@hashgraph/hedera-agent-kit` v4, AUTONOMOUS mode, no LLM), each with the kit's **`HcsAuditTrailHook`** writing an audit entry (tool, parameters, transaction id, status) to the buyer's HCS audit topic:
+
+| Action | Agent Kit tool | Signed by |
+|---|---|---|
+| Daily budget (HTS allowance) | `approve_token_allowance_tool` | dc-lagos-treasury |
+| Fee float for x402 calls, vault funding | `transfer_fungible_token_tool` | dc-lagos-treasury |
+| Retirement return (claim memo) | `transfer_non_fungible_token_tool` | buyer |
+
+Steps that need several parties stay on the Hedera SDK, because the kit has no tool for them: the atomic sale (seller and buyer both sign one transfer), the scheduled 2-of-2 large buy, and the issuer's burn. The kit's audit entries sit next to our structured JSON events on the same topic.
+
+## Live mode
+
+`pnpm live --dishonest` runs the whole market in real time: at :10 past each hour, the hour that just ended goes through the same steps as a replay step, and at the Lagos day boundary the buyer closes the day and plans the next. It catches up a missed hour on restart, and one lock keeps a live process and a replay from running at once.

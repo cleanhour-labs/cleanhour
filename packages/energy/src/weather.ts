@@ -94,3 +94,49 @@ export async function weather(lat: number, lon: number, hours: string[], opts: W
   }
   return out;
 }
+
+/**
+ * Day-ahead forecast: what Open-Meteo forecast for each hour ONE DAY BEFORE (previous-runs API,
+ * `_previous_day1`). The buyer plans with this, so a replayed day is planned without hindsight.
+ * Cached per (location, GMT date); a date is final once it's in the past.
+ */
+export async function dayAheadWeather(lat: number, lon: number, hours: string[], opts: WeatherOpts): Promise<Map<string, HourWeather>> {
+  const now = opts.now ?? new Date();
+  const f = opts.fetchImpl ?? fetch;
+  const dir = path.join(opts.cacheDir, "day-ahead", `${lat.toFixed(2)},${lon.toFixed(2)}`);
+  const want = new Map(hours.map((h) => [h, omTimeFor(h)]));
+  const dates = [...new Set([...want.values()].map((t) => t.slice(0, 10)))].sort();
+  const byTime = new Map<string, HourWeather>();
+  for (const d of dates) {
+    const file = path.join(dir, `${d}.json`);
+    let c: { fetchedAt: string; times: string[]; ghi: (number | null)[]; wind80: (number | null)[] } | null = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
+    const final = Date.parse(`${d}T00:00:00Z`) + 24 * HOUR_MS <= now.getTime();
+    if (!c || (!final && now.getTime() - Date.parse(c.fetchedAt) > TTL_MS)) {
+      const url =
+        `https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+        `&hourly=shortwave_radiation_previous_day1,wind_speed_80m_previous_day1&timezone=GMT&wind_speed_unit=ms&start_date=${d}&end_date=${d}`;
+      let j: { hourly?: { time: string[]; shortwave_radiation_previous_day1: (number | null)[]; wind_speed_80m_previous_day1: (number | null)[] } } | null = null;
+      for (let i = 0; i < 3 && !j; i++) {
+        if (i) await new Promise((r) => setTimeout(r, 1000 * i));
+        try {
+          const r = await f(url, { signal: AbortSignal.timeout(10_000) });
+          if (r.ok) j = await r.json();
+        } catch {
+          /* retry */
+        }
+      }
+      if (!j?.hourly) throw new Error(`open-meteo day-ahead unreachable for ${d}`);
+      c = { fetchedAt: now.toISOString(), times: j.hourly.time, ghi: j.hourly.shortwave_radiation_previous_day1, wind80: j.hourly.wind_speed_80m_previous_day1 };
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(file, JSON.stringify(c));
+    }
+    c.times.forEach((t, i) => byTime.set(t, { ghi: c!.ghi[i] ?? 0, wind80: c!.wind80[i] ?? 0 }));
+  }
+  const out = new Map<string, HourWeather>();
+  for (const [label, t] of want) {
+    const w = byTime.get(t);
+    if (!w) throw new Error(`no day-ahead value for ${label} (${t})`);
+    out.set(label, w);
+  }
+  return out;
+}

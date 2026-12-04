@@ -27,7 +27,7 @@ async function post<T>(p: string, body: unknown, auth: boolean): Promise<T> {
         signal: AbortSignal.timeout(15_000),
       });
       const j = (await r.json()) as T & { code?: string; msg?: string };
-      if (String(j.code) !== OK) throw new Error(`deye ${p} code ${j.code} ${j.msg ?? ""}`.trim());
+      if (String(j.code) !== OK) throw new Error(`deye ${p.split("?")[0]} code ${j.code} ${String(j.msg ?? "").slice(0, 120)}`.trim()); // no query string (app id) in logs
       return j;
     } catch (e) {
       lastErr = e;

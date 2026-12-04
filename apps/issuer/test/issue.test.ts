@@ -15,7 +15,7 @@ function deps(over: Partial<IssueDeps> = {}, r: Reading | null = reading(), at =
     weather: async () => ({ ghi: 700, wind80: 5 }),
     mint: async (plant, h) => {
       minted.push(`${plant}:${h}`);
-      return { serial: 9, duplicate: false };
+      return { serials: [9, 10], duplicate: false };
     },
     ...over,
   };
@@ -50,12 +50,17 @@ describe("pointer trust", () => {
     expect((await decideItem("solar-sim", { hour, meterSeq: 5 }, d)).status).toBe("rejected");
   });
   it("same reading again -> duplicate, no mint", async () => {
-    const { d, minted } = deps({ existing: async () => ({ serial: 3, delivered: true, seq: 5 }) });
-    expect(await decideItem("solar-sim", { hour, meterSeq: 5 }, d)).toMatchObject({ status: "duplicate", serial: 3 });
+    const { d, minted } = deps({ existing: async () => ({ serials: [3, 4], delivered: true, seq: 5 }) });
+    expect(await decideItem("solar-sim", { hour, meterSeq: 5 }, d)).toMatchObject({ status: "duplicate", serials: [3, 4] });
     expect(minted).toEqual([]);
   });
+  it("same reading, partly minted (crash) -> goes on to mint the rest", async () => {
+    const { d, minted } = deps({ existing: async () => ({ serials: [3], delivered: false, seq: 5 }) });
+    expect((await decideItem("solar-sim", { hour, meterSeq: 5 }, d)).status).toBe("issued");
+    expect(minted).toEqual(["solar-sim:2026-12-03T12Z"]);
+  });
   it("a different reading for a certified hour is rejected, not passed off as a duplicate", async () => {
-    const { d, minted } = deps({ existing: async () => ({ serial: 3, delivered: true, seq: 4 }) }, reading({ kWh: "400.000" }));
+    const { d, minted } = deps({ existing: async () => ({ serials: [3], delivered: false, seq: 4 }) }, reading({ kWh: "400.000" }));
     expect(await decideItem("solar-sim", { hour, meterSeq: 5 }, d)).toMatchObject({ status: "rejected", reason: /already certified/ });
     expect(minted).toEqual([]);
   });

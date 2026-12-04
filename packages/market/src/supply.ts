@@ -49,7 +49,10 @@ export function supplyView(p: {
   to: string;
   now: Date;
 }): SupplyHour[] {
-  const live = liveOffers(p.offers, p.now);
+  // Per serial, the latest LIVE offer among those that match the certificate's own data. (Taking the latest
+  // offer first and then checking it would let a bogus offer for a real serial hide the real one.)
+  const bySerial = new Map<number, Offer[]>();
+  for (const o of p.offers) if (Date.parse(o.expiry) > p.now.getTime()) bySerial.set(o.serial, [...(bySerial.get(o.serial) ?? []), o]);
   const lo = parseHour(p.from).getTime();
   const hi = parseHour(p.to).getTime();
   const byHour = new Map<string, SupplyItem[]>();
@@ -59,8 +62,10 @@ export function supplyView(p: {
     if (!md || p.plantZone(md.plant) !== p.zone) continue;
     const t = parseHour(md.hour).getTime();
     if (t < lo || t > hi || parseHour(addHours(md.hour, 1)).getTime() > p.now.getTime()) continue;
-    const o = live.get(n.serial);
-    if (!o || o.plant !== md.plant || o.hour !== md.hour || o.kWh !== md.kWh) continue; // offer must match the certificate
+    const o = (bySerial.get(n.serial) ?? [])
+      .filter((x) => x.plant === md.plant && x.hour === md.hour && x.kWh === md.kWh) // offer must match the certificate
+      .sort((a, b) => offerRev(b.offerId) - offerRev(a.offerId))[0];
+    if (!o) continue;
     const items = byHour.get(md.hour) ?? [];
     items.push({ plant: md.plant, serial: n.serial, kWh: md.kWh, meterSeq: md.seq, offerId: o.offerId, priceUSD: o.priceUSD, usdPerMWh: o.usdPerMWh, rule: o.rule, expiry: o.expiry });
     byHour.set(md.hour, items);
