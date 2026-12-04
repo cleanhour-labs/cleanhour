@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 
-/** Arms a .flow section once scripts run, then reveals it when it scrolls into view. */
+/** Arms a .flow block once scripts run, then reveals its steps and bars when it scrolls into view. */
 export function Reveal({ children, className = "", id }: { children: React.ReactNode; className?: string; id?: string }) {
   const ref = useRef<HTMLElement>(null);
   const [state, setState] = useState<"idle" | "armed" | "visible">("idle");

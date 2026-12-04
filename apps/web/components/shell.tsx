@@ -43,7 +43,7 @@ export async function Shell({ children }: { children: React.ReactNode }) {
             ) : (
               "Read from Hedera testnet. "
             )}
-            {SIMULATED_NOTE} Certificates are demo attestations, not registry certificates.
+            {SIMULATED_NOTE}
           </footer>
         </div>
       </div>

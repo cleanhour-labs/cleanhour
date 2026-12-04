@@ -61,7 +61,8 @@ export function DayPlay({ dateLabel, hours, sunrise, sunset, capUSD }: { dateLab
 
   const done = hours.filter((h) => h.lagos + 1 <= t + 1e-6 && h.lagos < end);
   const clean = done.filter((h) => h.state === "real" || h.state === "bought").length;
-  const spent = done.reduce((s, h) => s + (h.state === "real" || h.state === "bought" || h.state === "waiting" ? (h.priceUSD ?? 0) : 0), 0);
+  // Only hours actually bought count as spent; a buy waiting for a signature has not been paid.
+  const spent = done.reduce((s, h) => s + (h.state === "real" || h.state === "bought" ? (h.priceUSD ?? 0) : 0), 0);
   const ledger = done.slice(-4);
 
   // Sun on a half ellipse between sunrise and sunset, peaking near the top of the box.
