@@ -122,7 +122,7 @@ export default async function OverviewPage() {
               const out = day.hours.reduce((s, h) => s + (h.readings.find((r) => r.plant === p.name)?.kWh ?? 0), 0);
               return (
                 <li key={p.name} className="border-t line first:border-t-0">
-                  <Link href={`/plants#${p.name}`} className="-mx-2 grid h-14 grid-cols-[1fr_auto] items-center gap-3 rounded-[8px] px-2 transition-colors hover:bg-paper">
+                  <Link href={`/plants/${p.name}`} className="-mx-2 grid h-14 grid-cols-[1fr_auto] items-center gap-3 rounded-[8px] px-2 transition-colors hover:bg-paper">
                     <span className="min-w-0">
                       <span className="block text-[14px]">
                         {p.name} <PlantTag simulated={p.simulated} />

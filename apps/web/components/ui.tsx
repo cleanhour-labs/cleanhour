@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { ensLink, hashscan } from "@/lib/config";
 import type { HourState } from "@/lib/types";
 
@@ -91,7 +91,7 @@ export function Filters({ items, label }: { items: { href: string; label: string
           key={x.href}
           href={x.href}
           aria-current={x.on ? "page" : undefined}
-          className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[14px] transition-colors ${x.on ? "bg-surface font-medium text-ink shadow-[0_0_0_1px_rgb(21_22_26/0.08)]" : "text-ink-2 hover:text-ink"}`}
+          className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[14px] transition-colors ${x.on ? "bg-surface font-medium text-ink ring-1 ring-ink/10" : "text-ink-2 hover:text-ink"}`}
         >
           {x.label}
           {x.count !== undefined ? <span className="num text-[12px] text-muted">{x.count}</span> : null}
@@ -128,3 +128,69 @@ export function LedgerId({ id, kind, serial, live }: { id: string; kind: IdKind;
     </a>
   );
 }
+
+/** Page numbers for long lists: first, last and the pages around this one, with gaps marked. */
+export function pageWindow(page: number, pages: number): (number | "gap")[] {
+  const keep = new Set([1, pages, page - 1, page, page + 1].filter((n) => n >= 1 && n <= pages));
+  const out: (number | "gap")[] = [];
+  let prev = 0;
+  for (const n of [...keep].sort((a, b) => a - b)) {
+    if (n - prev > 1) out.push(n - prev === 2 ? prev + 1 : "gap");
+    out.push(n);
+    prev = n;
+  }
+  return out;
+}
+
+/** Previous, page numbers, next. `href(n)` builds each page's link, so filters survive paging. */
+export function Pager({ page, pages, href, total, per }: { page: number; pages: number; href: (n: number) => string; total: number; per: number }) {
+  if (pages <= 1) return <p className="mt-3 text-[12px] text-muted">{total} in all</p>;
+  const btn = "inline-flex h-8 min-w-8 items-center justify-center gap-1 rounded-[8px] px-2 text-[13px] transition-colors";
+  return (
+    <nav aria-label="Pages" className="mt-4 flex flex-wrap items-center justify-between gap-3">
+      <p className="num text-[12px] text-muted">
+        {(page - 1) * per + 1} to {Math.min(page * per, total)} of {total}
+      </p>
+      <div className="flex items-center gap-1">
+        {page > 1 ? (
+          <Link href={href(page - 1)} className={`${btn} border line bg-surface text-ink hover:bg-paper`} scroll={false}>
+            <ChevronLeft size={14} strokeWidth={1.6} aria-hidden="true" /> Previous
+          </Link>
+        ) : (
+          <span className={`${btn} border line text-muted opacity-50`}>
+            <ChevronLeft size={14} strokeWidth={1.6} aria-hidden="true" /> Previous
+          </span>
+        )}
+        {pageWindow(page, pages).map((n, i) =>
+          n === "gap" ? (
+            <span key={`g${i}`} className="px-1 text-[13px] text-muted">
+              …
+            </span>
+          ) : (
+            <Link
+              key={n}
+              href={href(n)}
+              scroll={false}
+              aria-current={n === page ? "page" : undefined}
+              className={`${btn} num ${n === page ? "bg-ink text-paper" : "text-ink-2 hover:bg-surface hover:text-ink"}`}
+            >
+              {n}
+            </Link>
+          ),
+        )}
+        {page < pages ? (
+          <Link href={href(page + 1)} className={`${btn} border line bg-surface text-ink hover:bg-paper`} scroll={false}>
+            Next <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" />
+          </Link>
+        ) : (
+          <span className={`${btn} border line text-muted opacity-50`}>
+            Next <ChevronRight size={14} strokeWidth={1.6} aria-hidden="true" />
+          </span>
+        )}
+      </div>
+    </nav>
+  );
+}
+
+/** A page number from the query, clamped to the pages that exist. */
+export const pageOf = (raw: string | undefined, pages: number) => Math.min(Math.max(1, Number.parseInt(raw ?? "1", 10) || 1), Math.max(1, pages));

@@ -5,6 +5,7 @@ import { SIMULATED_NOTE } from "@/lib/config";
 import { Mark } from "./mark";
 import { Dock, Tabs } from "./nav";
 import { SourcePill } from "./source-pill";
+import { ThemeToggle } from "./theme-toggle";
 import { EnsName } from "./ui";
 
 /** The product frame: a paper window on the sunk page, one quiet tab row, the source on the right. */
@@ -24,6 +25,7 @@ export async function Shell({ children }: { children: React.ReactNode }) {
             <Tabs waiting={waiting} />
             <span className="ml-auto flex items-center gap-5">
               <SourcePill source={data.source} />
+              <ThemeToggle />
               {signIn ? (
                 <Link href="/login?signout=1" className="text-[13px] text-ink-2 transition-colors hover:text-ink">
                   Sign out

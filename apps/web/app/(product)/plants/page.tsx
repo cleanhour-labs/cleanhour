@@ -1,65 +1,60 @@
 import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowUpRight, Award, Coins, Gauge, TriangleAlert } from "lucide-react";
 import { getData } from "@/lib/data";
 import { PLANTS } from "@/lib/config";
 import { dayShort, hh, lagosOf } from "@/lib/time";
-import { allHours, kwh, price, today } from "@/lib/view";
-import { EnsName, LedgerId, PageTitle, PlantTag } from "@/components/ui";
+import { kwh, plantStats, price } from "@/lib/view";
+import { PageTitle, PlantTag } from "@/components/ui";
+import { PlantIcon, plantTone } from "@/components/plant-icon";
 
 export const metadata: Metadata = { title: "Plants" };
 
 export default async function PlantsPage() {
   const data = await getData();
-  const hours = allHours(data);
-  const day = today(data);
-  const live = data.ids !== null;
 
   return (
     <>
-      <PageTitle title="Plants" sub="Sellers in NG-LAGOS" />
+      <PageTitle title="Plants" sub="Sellers in NG-LAGOS. Open one for its hours, certificates and refusals." />
       <div className="grid gap-4 lg:grid-cols-3">
-        {PLANTS.map((p) => {
-          const readings = hours.flatMap((h) => h.readings.filter((r) => r.plant === p.name));
-          const todayKwh = day.hours.reduce((s, h) => s + (h.readings.find((r) => r.plant === p.name)?.kWh ?? 0), 0);
-          const certs = data.certificates.filter((c) => c.plant === p.name);
-          const sold = certs.filter((c) => c.sale);
-          const rejected = hours.flatMap((h) => h.rejections.filter((r) => r.plant === p.name));
-          const earned = sold.reduce((s, c) => s + (c.sale?.priceUSD ?? 0), 0);
-          const meter = data.ids?.meter[p.name];
+        {PLANTS.map((p, i) => {
+          const s = plantStats(data, p.name);
           const rec = data.ids?.ens?.plants[p.name];
           const last = rec?.lastReading ? lagosOf(rec.lastReading.hour) : undefined;
           return (
-            <article key={p.name} id={p.name} className="panel flex scroll-mt-6 flex-col p-5 md:p-6">
-              <h2 className="text-[20px] leading-7 font-medium">{p.name}</h2>
-              {rec ? (
-                <p className="mt-0.5">
-                  <EnsName name={rec.name} />
-                </p>
-              ) : null}
-              <p className="mt-0.5 text-[14px] text-ink-2">
-                {p.tech === "solar" ? "Solar" : "Wind"}, {p.capacityKw.toLocaleString("en-US")} kW, {p.place} · <PlantTag simulated={p.simulated} />
-              </p>
-              <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 border-t line pt-4">
-                <Fig k="Today" v={`${kwh(todayKwh)} kWh`} />
-                {rec?.lastReading && last ? (
-                  <Fig k="Last reading" v={`${kwh(rec.lastReading.kWh)} kWh, ${dayShort(last.date)} ${hh(last.hour)}:00`} />
-                ) : (
-                  <Fig k="Readings, this week" v={String(readings.length)} />
-                )}
-                <Fig k="Certificates" v={`${certs.length} minted, ${sold.length} sold`} />
-                <Fig k="Earned" v={`${price(earned)} USD`} />
-                <Fig k="Location" v={`${p.lat.toFixed(2)}, ${p.lon.toFixed(2)}`} />
-                <div>
-                  <dt className="text-[12px] text-muted">Meter topic</dt>
-                  <dd className="mt-1">{meter ? <LedgerId id={meter} kind="topic" live={live} /> : <span className="num text-[13px] text-muted">none</span>}</dd>
+            <Link
+              key={p.name}
+              href={`/plants/${p.name}`}
+              className={`plant-card panel enter group flex flex-col p-5 md:p-6 ${plantTone(p)} !bg-surface !text-ink`}
+              style={{ animationDelay: `${i * 70}ms` }}
+            >
+              <div className="flex items-start gap-3">
+                <PlantIcon p={p} />
+                <div className="min-w-0 flex-1">
+                  <h2 className="flex items-center gap-1 text-[20px] leading-7 font-medium">
+                    {p.name}
+                    <ArrowUpRight size={16} strokeWidth={1.6} className="text-muted transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" aria-hidden="true" />
+                  </h2>
+                  <p className="text-[13px] text-ink-2">
+                    {p.tech === "solar" ? "Solar" : "Wind"}, {p.capacityKw.toLocaleString("en-US")} kW, {p.place} · <PlantTag simulated={p.simulated} />
+                  </p>
                 </div>
+              </div>
+              <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-4 border-t line pt-4">
+                <Fig icon={<Gauge size={14} strokeWidth={1.6} />} k="Today" v={`${kwh(s.todayKwh)} kWh`} />
+                <Fig icon={<Award size={14} strokeWidth={1.6} />} k="Certificates" v={`${s.certs.length} minted, ${s.sold.length} sold`} />
+                <Fig icon={<Coins size={14} strokeWidth={1.6} />} k="Earned" v={`${price(s.earned)} USD`} />
+                <Fig
+                  icon={<TriangleAlert size={14} strokeWidth={1.6} />}
+                  k="Refused readings"
+                  v={String(s.rejected.length)}
+                  warn={s.rejected.length > 0}
+                />
               </dl>
-              {rejected.length ? (
-                <p className="mt-auto border-t line pt-4 text-[13px]">
-                  <span className="text-coral-text">{rejected.length} rejected this week</span>
-                  <span className="num mt-1 block text-[12px] leading-5 text-ink-2">{rejected.at(-1)!.reason}</span>
-                </p>
-              ) : null}
-            </article>
+              <p className="num mt-auto border-t line pt-3 text-[12px] text-muted [margin-top:1.25rem]">
+                {rec?.lastReading && last ? `Last reading ${kwh(rec.lastReading.kWh)} kWh, ${dayShort(last.date)} ${hh(last.hour)}:00` : `${s.readings} readings this week`}
+              </p>
+            </Link>
           );
         })}
       </div>
@@ -67,11 +62,14 @@ export default async function PlantsPage() {
   );
 }
 
-function Fig({ k, v }: { k: string; v: string }) {
+function Fig({ icon, k, v, warn }: { icon: React.ReactNode; k: string; v: string; warn?: boolean }) {
   return (
     <div>
-      <dt className="text-[12px] text-muted">{k}</dt>
-      <dd className="num mt-1 text-[13px]">{v}</dd>
+      <dt className="flex items-center gap-1.5 text-[12px] text-muted">
+        {icon}
+        {k}
+      </dt>
+      <dd className={`num mt-1 text-[13px] ${warn ? "text-coral-text" : ""}`}>{v}</dd>
     </div>
   );
 }

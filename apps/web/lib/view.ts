@@ -54,3 +54,22 @@ export const usd = (x: number, dp: 2 | 4 = 2) => x.toLocaleString("en-US", { min
 export const price = (x: number) => usd(x, 4);
 export const kwh = (x: number) =>
   x >= 100 ? Math.round(x).toLocaleString("en-US") : x >= 10 ? x.toFixed(1) : x.toFixed(2);
+
+/** One plant's week and today, from the same data every page reads. */
+export function plantStats(d: DataSet, name: string) {
+  const hours = allHours(d);
+  const day = today(d);
+  const readingOf = (h: Hour) => h.readings.find((r) => r.plant === name);
+  const certs = d.certificates.filter((c) => c.plant === name);
+  const sold = certs.filter((c) => c.sale);
+  return {
+    todayKwh: day.hours.reduce((s, h) => s + (readingOf(h)?.kWh ?? 0), 0),
+    weekKwh: hours.reduce((s, h) => s + (readingOf(h)?.kWh ?? 0), 0),
+    readings: hours.filter((h) => readingOf(h)).length,
+    certs,
+    sold,
+    earned: sold.reduce((s, c) => s + (c.sale?.priceUSD ?? 0), 0),
+    rejected: hours.flatMap((h) => h.rejections.filter((r) => r.plant === name).map((r) => ({ ...r, hour: h }))),
+    todayByHour: day.hours.map((h) => ({ h, kWh: readingOf(h)?.kWh ?? 0, rejected: h.rejections.some((r) => r.plant === name) })),
+  };
+}

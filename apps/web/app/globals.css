@@ -1,24 +1,68 @@
 @import "tailwindcss";
 
-/* Daylight palette, from the Figma foundations page (Cleanhour UI, 02 Foundations). */
-@theme {
-  --color-paper: #f6f5f1;
-  --color-surface: #ffffff;
-  --color-sunk: #edebe4;
-  --color-well: #e5e3dc;
-  --color-well-2: #dcdad2;
-  --color-ink: #15161a;
-  --color-ink-2: #4b4d55;
-  --color-muted: #6b6d75;
-  --color-night: #1d1f24;
-  --color-coral: #f2552c;
-  --color-coral-text: #b23a17;
-  --color-coral-wash: #fbe3db;
-  --color-green: #1e7a4e;
-  --color-green-wash: #ddede3;
-  --color-leaf: #8cc2a4;
-  --color-sun: #f2b533;
+/* Daylight palette, from the Figma foundations page (Cleanhour UI, 02 Foundations); a night set for the dark theme.
+   Utilities read the variables, so `.dark` on <html> switches every colour at once. */
+:root {
+  --paper: #f6f5f1;
+  --surface: #ffffff;
+  --sunk: #edebe4;
+  --well: #e5e3dc;
+  --well-2: #dcdad2;
+  --ink: #15161a;
+  --ink-2: #4b4d55;
+  --muted: #6b6d75;
+  --night: #1d1f24;
+  --coral: #f2552c;
+  --coral-text: #b23a17;
+  --coral-wash: #fbe3db;
+  --green: #1e7a4e;
+  --green-wash: #ddede3;
+  --leaf: #8cc2a4;
+  --sun: #f2b533;
+  --dirty: #f3a58d;
+  color-scheme: light;
+}
+.dark {
+  --paper: #17181c;
+  --surface: #1f2126;
+  --sunk: #101114;
+  --well: #2a2c32;
+  --well-2: #34373e;
+  --ink: #ecebe6;
+  --ink-2: #b9bac0;
+  --muted: #8d8f97;
+  --night: #d6d5cf;
+  --coral: #f26a44;
+  --coral-text: #ff9472;
+  --coral-wash: #3b2119;
+  --green: #3fae78;
+  --green-wash: #1b3327;
+  --leaf: #3f8461;
+  --sun: #f2b533;
+  --dirty: #a9583f;
+  color-scheme: dark;
+}
 
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-sunk: var(--sunk);
+  --color-well: var(--well);
+  --color-well-2: var(--well-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-night: var(--night);
+  --color-coral: var(--coral);
+  --color-coral-text: var(--coral-text);
+  --color-coral-wash: var(--coral-wash);
+  --color-green: var(--green);
+  --color-green-wash: var(--green-wash);
+  --color-leaf: var(--leaf);
+  --color-sun: var(--sun);
+}
+
+@theme {
   --font-display: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
   --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex), ui-monospace, monospace;
@@ -32,6 +76,7 @@
 @layer base {
   html {
     background: var(--color-sunk);
+    transition: background-color 240ms var(--ease-out);
     color: var(--color-ink);
     -webkit-font-smoothing: antialiased;
   }
@@ -51,15 +96,15 @@
 
 @layer components {
   .line {
-    border-color: rgb(21 22 26 / 0.1);
+    border-color: color-mix(in srgb, var(--ink) 10%, transparent);
   }
   .line-strong {
-    border-color: rgb(21 22 26 / 0.16);
+    border-color: color-mix(in srgb, var(--ink) 16%, transparent);
   }
   .panel {
     background: var(--color-surface);
     border-radius: var(--radius-panel);
-    border: 1px solid rgb(21 22 26 / 0.08);
+    border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
   }
   .panel-title {
     font-weight: 500;
@@ -83,7 +128,7 @@
       border-color 240ms var(--ease-out);
   }
   a.cell:hover {
-    outline: 2px solid rgb(21 22 26 / 0.35);
+    outline: 2px solid color-mix(in srgb, var(--ink) 35%, transparent);
     outline-offset: 1px;
   }
   .cell-real {
@@ -108,16 +153,198 @@
   }
   /* Dirty: soft coral with one fine diagonal, so it reads without colour and never as hazard tape. */
   .cell-dirty {
-    background-color: #f3a58d;
+    background-color: var(--dirty);
     background-image: linear-gradient(135deg, transparent calc(50% - 0.75px), rgb(178 58 23 / 0.6) calc(50% - 0.75px) calc(50% + 0.75px), transparent calc(50% + 0.75px));
   }
   .cell-future {
     background: var(--color-paper);
-    border: 1px solid rgb(21 22 26 / 0.12);
+    border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
   }
   .cell-now {
     outline: 2px solid var(--color-ink);
     outline-offset: 2px;
+  }
+
+  /* Hover card on an hour square: only where a pointer can hover, so touch keeps the tap. */
+  .tip {
+    display: block;
+    opacity: 0;
+    visibility: hidden;
+    transform: translateY(4px);
+    transition:
+      opacity 160ms var(--ease-out),
+      transform 160ms var(--ease-out),
+      visibility 0s 160ms;
+  }
+  .tip.left-1\/2 {
+    transform: translate(-50%, 4px);
+  }
+  @media (hover: hover) {
+    .tip-host:hover .tip,
+    .tip-host:focus-within .tip {
+      opacity: 1;
+      visibility: visible;
+      transform: none;
+      transition-delay: 80ms, 80ms, 0s;
+    }
+    .tip-host:hover .tip.left-1\/2,
+    .tip-host:focus-within .tip.left-1\/2 {
+      transform: translate(-50%, 0);
+    }
+  }
+  .tip-real {
+    background: var(--green);
+    color: #fff;
+  }
+  .tip-bought {
+    background: var(--leaf);
+    color: #0f2a1c;
+  }
+  .dark .tip-bought {
+    color: #eafff3;
+  }
+  .tip-waiting {
+    background: var(--green-wash);
+    color: var(--green);
+    border-bottom: 1.5px dashed var(--green);
+  }
+  .tip-dirty {
+    background: var(--coral-wash);
+    color: var(--coral-text);
+  }
+  .tip-future {
+    background: var(--sunk);
+    color: var(--ink-2);
+  }
+
+  /* Plant marks: one tone per source, readable in both themes. */
+  .plant-roof {
+    background: var(--green-wash);
+    color: var(--green);
+    --plant: var(--green);
+  }
+  .plant-solar {
+    background: color-mix(in srgb, var(--sun) 22%, transparent);
+    color: color-mix(in srgb, var(--sun) 70%, var(--ink));
+    --plant: var(--sun);
+  }
+  .plant-wind {
+    background: color-mix(in srgb, #4a8fd4 18%, transparent);
+    color: color-mix(in srgb, #4a8fd4 80%, var(--ink));
+    --plant: #4a8fd4;
+  }
+  .plant-card {
+    transition:
+      transform 220ms var(--ease-out),
+      box-shadow 220ms var(--ease-out),
+      border-color 220ms var(--ease-out);
+  }
+  .plant-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 32px -18px color-mix(in srgb, var(--ink) 35%, transparent);
+    border-color: color-mix(in srgb, var(--plant) 55%, transparent);
+  }
+  .bar-grow {
+    transform-origin: bottom;
+    animation: bar-grow 700ms var(--ease-out) both;
+  }
+
+  /* Decisions: a row opens in place; its left edge carries the hour's colour. */
+  .decision {
+    border-left: 3px solid transparent;
+    transition: background-color 200ms var(--ease-out);
+  }
+  .decision[open] {
+    background: color-mix(in srgb, var(--sunk) 55%, transparent);
+  }
+  .decision-real[open] {
+    border-left-color: var(--green);
+  }
+  .decision-bought[open] {
+    border-left-color: var(--leaf);
+  }
+  .decision-waiting[open] {
+    border-left-color: var(--green);
+    border-left-style: dashed;
+  }
+  .decision-dirty[open] {
+    border-left-color: var(--coral);
+  }
+  .decision[open] .decision-body {
+    animation: rise 260ms var(--ease-out) both;
+  }
+  .decision-body {
+    background: var(--surface);
+  }
+  .bar-x {
+    display: block;
+    height: 100%;
+    transform-origin: left;
+    animation: bar-x 700ms var(--ease-out) both;
+  }
+
+  /* The certificate: a framed sheet with a fine engraved ground, like a printed one. */
+  .cert {
+    background: var(--surface);
+    border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+    box-shadow: 0 18px 40px -28px color-mix(in srgb, var(--ink) 45%, transparent);
+  }
+  .cert-frame {
+    border: 3px double color-mix(in srgb, var(--green) 55%, transparent);
+    background:
+      radial-gradient(circle at 50% 38%, color-mix(in srgb, var(--green-wash) 70%, transparent), transparent 62%),
+      repeating-radial-gradient(circle at 50% 38%, transparent 0 7px, color-mix(in srgb, var(--green) 5%, transparent) 7px 8px),
+      var(--surface);
+  }
+  .cert-frame::before,
+  .cert-frame::after {
+    content: "";
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border-color: var(--green);
+    opacity: 0.6;
+  }
+  .cert-frame::before {
+    top: 8px;
+    left: 8px;
+    border-top: 1.5px solid;
+    border-left: 1.5px solid;
+  }
+  .cert-frame::after {
+    right: 8px;
+    bottom: 8px;
+    border-right: 1.5px solid;
+    border-bottom: 1.5px solid;
+  }
+  .cert-sign {
+    background: linear-gradient(transparent 60%, color-mix(in srgb, var(--green) 6%, transparent));
+  }
+  .seal {
+    color: var(--ink-2);
+    background: color-mix(in srgb, var(--sunk) 60%, transparent);
+    transform: rotate(-8deg);
+  }
+  .seal-retired {
+    color: var(--green);
+    background: var(--green-wash);
+  }
+  .seal-ring {
+    animation: spin 40s linear infinite;
+  }
+
+  /* Controls: a buy waiting for a person breathes softly until it is signed. */
+  .waiting-card {
+    background: color-mix(in srgb, var(--green-wash) 45%, transparent);
+    border: 1.5px dashed color-mix(in srgb, var(--green) 45%, transparent);
+  }
+  .waiting-pulse {
+    animation: pulse-ring 2.4s var(--ease-out) infinite;
+  }
+
+  /* The mark keeps its ink square visible on the night page. */
+  .dark .mark {
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);
   }
 
   /* One entrance: a short fade and rise. */
@@ -159,6 +386,34 @@
   }
 }
 
+@keyframes pulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--green) 45%, transparent);
+  }
+  70%,
+  100% {
+    box-shadow: 0 0 0 10px transparent;
+  }
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bar-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
 @keyframes rise {
   from {
     opacity: 0;
@@ -185,14 +440,14 @@
     position: sticky;
     top: 0;
     z-index: 50;
-    background: rgb(246 245 241 / 0.86);
+    background: color-mix(in srgb, var(--paper) 86%, transparent);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
     border-bottom: 1px solid transparent;
     transition: border-color 200ms;
   }
   .lnav.is-scrolled {
-    border-bottom-color: rgb(21 22 26 / 0.08);
+    border-bottom-color: color-mix(in srgb, var(--ink) 8%, transparent);
   }
 
   .drift {
@@ -214,8 +469,8 @@
     transform-origin: 50% 0;
     transform: scale(calc(1 - 0.04 * var(--cover)));
     box-shadow:
-      0 -1px 0 rgb(255 255 255 / 0.6),
-      0 -12px 30px -18px rgb(21 22 26 / 0.18);
+      0 -1px 0 color-mix(in srgb, var(--surface) 60%, transparent),
+      0 -12px 30px -18px color-mix(in srgb, var(--ink) 18%, transparent);
   }
   .dcard::after {
     content: "";

@@ -12,6 +12,7 @@ import { DayPlay, type PlayHour } from "@/components/landing/day-play";
 import { MeterOnView } from "@/components/landing/meter";
 import { Reveal } from "@/components/landing/reveal";
 import { Deck, LandingNav } from "@/components/landing/motion";
+import { ThemeToggle } from "@/components/theme-toggle";
 
 const SUNRISE = 6 + 41 / 60; // Lagos, early December
 const SUNSET = 18 + 39 / 60;
@@ -144,6 +145,7 @@ export default async function Landing() {
             <a href="#plants" className="hidden text-ink-2 transition-colors hover:text-ink sm:inline">
               Plants
             </a>
+            <ThemeToggle />
             <Link href={OPEN_APP} className="inline-flex h-9 items-center rounded-[8px] bg-ink px-4 font-medium text-paper transition-colors hover:bg-night">
               Open the app
             </Link>

@@ -1,7 +1,8 @@
 import Link from "next/link";
-import type { Hour } from "@/lib/types";
-import { hh } from "@/lib/time";
-import { kwh, price } from "@/lib/view";
+import { ChevronDown } from "lucide-react";
+import type { Hour, HourState } from "@/lib/types";
+import { hh, hourRange } from "@/lib/time";
+import { STATE_LABEL, kwh, price, tally } from "@/lib/view";
 import { Square } from "./ui";
 
 export function decisionTitle(h: Hour): string {
@@ -12,7 +13,7 @@ export function decisionTitle(h: Hour): string {
   return "Not decided";
 }
 
-/** The facts of a decision in a few words. The agent's own reason stays in the hour sheet. */
+/** The facts of a decision in a few words. The agent's own reason opens below the row. */
 export function decisionLine(h: Hour): string {
   const d = h.decision;
   if (d.kind === "buy" || d.kind === "waiting") return `${d.plant} · ${kwh(d.kWh)} kWh`;
@@ -20,21 +21,74 @@ export function decisionLine(h: Hour): string {
   return "";
 }
 
+/** One decided hour. Click opens the facts in place; the full hour sheet stays one link away. */
 export function DecisionRow({ h }: { h: Hour }) {
   const d = h.decision;
   const amount = d.kind === "buy" || d.kind === "waiting" ? price(d.priceUSD) : "";
   const line = decisionLine(h);
+  const serials = d.kind === "buy" || d.kind === "waiting" ? (d.serials.length ? d.serials : [d.serial]).filter((x) => x > 0) : [];
+  const cheapest = h.offers.length ? Math.min(...h.offers.map((o) => o.priceUSD)) : undefined;
   return (
     <li className="border-t line first:border-t-0">
-      <Link href={`/hours?h=${h.id}`} scroll={false} className="-mx-2 grid h-11 grid-cols-[44px_16px_1fr_auto] items-center gap-2 rounded-[8px] px-2 transition-colors hover:bg-paper">
-        <span className="num text-[12px] text-muted">{hh(h.lagos)}:00</span>
-        <Square state={h.state} />
-        <span className="min-w-0 truncate text-[14px]">
-          {decisionTitle(h)}
-          {line ? <span className="text-ink-2"> · {line}</span> : null}
-        </span>
-        <span className="num text-right text-[12px] text-ink-2">{amount}</span>
-      </Link>
+      <details className={`decision group -mx-2 rounded-[10px] decision-${h.state}`}>
+        <summary className="grid h-11 cursor-pointer list-none grid-cols-[44px_16px_1fr_auto_16px] items-center gap-2 rounded-[10px] px-2 transition-colors hover:bg-paper [&::-webkit-details-marker]:hidden">
+          <span className="num text-[12px] text-muted">{hh(h.lagos)}:00</span>
+          <Square state={h.state} />
+          <span className="min-w-0 truncate text-[14px]">
+            {decisionTitle(h)}
+            {line ? <span className="text-ink-2"> · {line}</span> : null}
+          </span>
+          <span className="num text-right text-[12px] text-ink-2">{amount}</span>
+          <ChevronDown size={14} strokeWidth={1.6} className="text-muted transition-transform duration-200 group-open:rotate-180" aria-hidden="true" />
+        </summary>
+        <div className="decision-body mx-2 mb-3 rounded-[10px] px-4 py-3">
+          <p className="text-[12px] text-ink-2">
+            {hourRange(h.lagos)} · {STATE_LABEL[h.state]}
+            {h.load ? ` · ${kwh(h.load.covered)} of ${kwh(h.load.kWh)} kWh covered` : ""}
+          </p>
+          {d.kind !== "none" ? <p className="num mt-2 text-[12px] leading-5 text-ink">{d.why}</p> : null}
+          <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-ink-2">
+            <span>{h.offers.length} offers{cheapest !== undefined ? `, cheapest ${price(cheapest)} USD` : ""}</span>
+            {h.rejections.length ? <span className="text-coral-text">{h.rejections.length} readings refused</span> : null}
+            {h.refused.length ? <span className="text-coral-text">{h.refused.length} offers refused</span> : null}
+          </p>
+          <p className="mt-3 flex flex-wrap items-center gap-2">
+            {serials.slice(0, 4).map((x) => (
+              <Link key={x} href={`/certificates/${x}`} className="num rounded-[6px] border line bg-surface px-2 py-1 text-[12px] transition-colors hover:bg-paper">
+                #{x}
+              </Link>
+            ))}
+            {serials.length > 4 ? <span className="text-[12px] text-muted">and {serials.length - 4} more</span> : null}
+            <Link href={`/hours?h=${h.id}`} scroll={false} className="ml-auto text-[12px] text-ink-2 underline decoration-ink/20 underline-offset-4 hover:text-ink">
+              Open the hour
+            </Link>
+          </p>
+        </div>
+      </details>
     </li>
+  );
+}
+
+const ORDER: HourState[] = ["real", "bought", "waiting", "dirty"];
+const BAR: Record<string, string> = { real: "bg-green", bought: "bg-leaf", waiting: "bg-green/35", dirty: "bg-[var(--dirty)]" };
+
+/** A day in one line: a bar split by outcome, so the shape of the day reads before the rows. */
+export function DayBar({ hours }: { hours: Hour[] }) {
+  const t = tally(hours);
+  if (!t.decided) return null;
+  return (
+    <div className="mb-3">
+      <div className="flex h-2 overflow-hidden rounded-full bg-sunk" role="img" aria-label={`${t.clean} clean, ${t.waiting} waiting, ${t.dirty} dirty of ${t.decided}`}>
+        {ORDER.map((s, i) =>
+          t[s] ? <span key={s} className={`bar-x ${BAR[s]}`} style={{ width: `${(t[s] / t.decided) * 100}%`, animationDelay: `${i * 90}ms` }} /> : null,
+        )}
+      </div>
+      <p className="mt-2 flex flex-wrap gap-x-4 text-[12px] text-ink-2">
+        <span className="text-green">{t.clean} clean</span>
+        {t.waiting ? <span>{t.waiting} awaiting signature</span> : null}
+        {t.dirty ? <span className="text-coral-text">{t.dirty} dirty</span> : null}
+        <span className="text-muted">of {t.decided} decided</span>
+      </p>
+    </div>
   );
 }

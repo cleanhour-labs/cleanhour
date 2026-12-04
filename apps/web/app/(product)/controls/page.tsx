@@ -3,7 +3,9 @@ import { getData } from "@/lib/data";
 import { RULES } from "@/lib/config";
 import { dayLong, dayShort, hh } from "@/lib/time";
 import { allHours, kwh, price, today, usd } from "@/lib/view";
-import { LedgerId, PageTitle, Panel, Square } from "@/components/ui";
+import { CircleCheck, Clock, Hourglass, PenLine, Radio, Wallet } from "lucide-react";
+import { LedgerId, PageTitle, Panel } from "@/components/ui";
+import { CopyCode } from "@/components/copy-code";
 
 export const metadata: Metadata = { title: "Controls" };
 
@@ -15,24 +17,28 @@ export default async function ControlsPage() {
   const waiting = allHours(data).filter((h) => h.decision.kind === "waiting");
   const refusals = allHours(data).filter((h) => h.decision.kind === "dirty" && h.decision.overBudget);
   const parts = [
-    { k: "Certificates", v: b.purchasesUSD, cls: "bg-ink" },
-    { k: "Supply feed", v: b.supplyFeesUSD, cls: "bg-ink/40" },
-    { k: "Base calls", v: b.baseCallsUSD, cls: "bg-ink/20" },
+    { k: "Certificates", v: b.purchasesUSD, cls: "bg-green" },
+    { k: "Supply feed", v: b.supplyFeesUSD, cls: "bg-sun" },
+    { k: "Base calls", v: b.baseCallsUSD, cls: "bg-leaf" },
   ];
+  const used = b.capUSD ? Math.round(((b.capUSD - b.remainingUSD) / b.capUSD) * 100) : 0;
+  const tight = used >= 80;
 
   return (
     <>
       <PageTitle title="Controls" sub={dayLong(day.date)} />
 
-      <Panel title="Awaiting your signature" action={<span className="num text-[12px] text-muted">{waiting.length}</span>}>
+      <Panel className="enter" title="Awaiting your signature" action={<span className="num text-[12px] text-muted">{waiting.length}</span>}>
         {waiting.length ? (
           <ul className="space-y-3">
             {waiting.map((h) =>
               h.decision.kind === "waiting" ? (
-                <li key={h.id} className="grid gap-4 border-t line pt-4 first:border-t-0 first:pt-0 md:grid-cols-[1fr_auto] md:items-center">
+                <li key={h.id} className="waiting-card grid gap-4 rounded-[12px] p-4 md:grid-cols-[1fr_minmax(0,320px)] md:items-center">
                   <div className="min-w-0">
-                    <p className="flex items-center gap-2 text-[15px] font-medium">
-                      <Square state="waiting" />
+                    <p className="flex items-center gap-2.5 text-[15px] font-medium">
+                      <span className="waiting-pulse grid size-7 place-items-center rounded-full bg-green-wash text-green" aria-hidden="true">
+                        <Hourglass size={14} strokeWidth={1.8} />
+                      </span>
                       {dayShort(h.date)}, {hh(h.lagos)}:00 · {h.decision.plant}
                     </p>
                     <p className="num mt-1 text-[12px] text-ink-2">
@@ -41,14 +47,16 @@ export default async function ControlsPage() {
                   </div>
                   <div>
                     <p className="text-[12px] text-muted">Operator console</p>
-                    <code className="num mt-1 block rounded-[8px] bg-ink px-3 py-2 text-[12px] text-paper">pnpm approve-buy {h.decision.scheduleId}</code>
+                    <CopyCode text={`pnpm approve-buy ${h.decision.scheduleId}`} />
                   </div>
                 </li>
               ) : null,
             )}
           </ul>
         ) : (
-          <p className="text-[14px] text-muted">Nothing to sign</p>
+          <p className="flex items-center gap-2 text-[14px] text-muted">
+            <CircleCheck size={16} strokeWidth={1.6} className="text-green" aria-hidden="true" /> Nothing to sign
+          </p>
         )}
       </Panel>
 
@@ -57,10 +65,11 @@ export default async function ControlsPage() {
           <p className="flex flex-wrap items-baseline gap-2">
             <span className="fig text-[40px] leading-none font-medium">{usd(b.remainingUSD)}</span>
             <span className="text-[14px] text-ink-2">USD left of {usd(b.capUSD)}</span>
+            <span className={`num ml-auto rounded-full px-2.5 py-1 text-[12px] ${tight ? "bg-coral-wash text-coral-text" : "bg-green-wash text-green"}`}>{used}% used</span>
           </p>
-          <div className="mt-5 flex h-2 overflow-hidden rounded-[4px] bg-sunk" role="img" aria-label={`${usd(b.capUSD - b.remainingUSD)} of ${usd(b.capUSD)} USD used`}>
-            {parts.map((p) => (
-              <span key={p.k} className={p.cls} style={{ width: `${(p.v / b.capUSD) * 100}%` }} />
+          <div className="mt-5 flex h-3 overflow-hidden rounded-full bg-sunk" role="img" aria-label={`${usd(b.capUSD - b.remainingUSD)} of ${usd(b.capUSD)} USD used`}>
+            {parts.map((p, i) => (
+              <span key={p.k} className={`bar-x ${p.cls}`} style={{ width: `${(p.v / b.capUSD) * 100}%`, animationDelay: `${i * 120}ms` }} />
             ))}
           </div>
           <dl className="mt-5 grid gap-3 sm:grid-cols-3">
@@ -73,17 +82,17 @@ export default async function ControlsPage() {
               </div>
             ))}
           </dl>
-          <p className="mt-5 border-t line pt-4 text-[13px] text-ink-2">
-            ₦{b.budgetNGN.toLocaleString("en-US")} at <span className="num text-[12px]">{b.rateNGN.toLocaleString("en-US")}</span> NGN per USDC
+          <p className="mt-5 flex items-center gap-2 border-t line pt-4 text-[13px] text-ink-2">
+            <Wallet size={14} strokeWidth={1.6} aria-hidden="true" />₦{b.budgetNGN.toLocaleString("en-US")} at <span className="num text-[12px]">{b.rateNGN.toLocaleString("en-US")}</span> NGN per USDC
           </p>
         </Panel>
 
         <Panel title="Rules">
           <dl>
-            <Rule k="Signature needed above" v={`${usd(RULES.approvalThresholdUSD)} USD`} />
-            <Rule k="Daily budget" v={`₦${b.budgetNGN.toLocaleString("en-US")}`} />
-            <Rule k="Supply feed" v={`${RULES.supplyFeeUSD} USD a call`} />
-            <Rule k="Buys" v="Ended hours only" />
+            <Rule icon={<PenLine size={14} strokeWidth={1.6} />} k="Signature needed above" v={`${usd(RULES.approvalThresholdUSD)} USD`} />
+            <Rule icon={<Wallet size={14} strokeWidth={1.6} />} k="Daily budget" v={`₦${b.budgetNGN.toLocaleString("en-US")}`} />
+            <Rule icon={<Radio size={14} strokeWidth={1.6} />} k="Supply feed" v={`${RULES.supplyFeeUSD} USD a call`} />
+            <Rule icon={<Clock size={14} strokeWidth={1.6} />} k="Buys" v="Ended hours only" />
           </dl>
         </Panel>
       </div>
@@ -101,17 +110,24 @@ export default async function ControlsPage() {
             ))}
           </ul>
         ) : (
-          <p className="text-[14px] text-muted">None this week</p>
+          <p className="flex items-center gap-2 text-[14px] text-muted">
+            <CircleCheck size={16} strokeWidth={1.6} className="text-green" aria-hidden="true" /> None this week: every buy fitted the budget
+          </p>
         )}
       </Panel>
     </>
   );
 }
 
-function Rule({ k, v }: { k: string; v: string }) {
+function Rule({ icon, k, v }: { icon: React.ReactNode; k: string; v: string }) {
   return (
-    <div className="flex h-10 items-center justify-between gap-3 border-t line first:border-t-0">
-      <dt className="text-[14px] text-ink-2">{k}</dt>
+    <div className="flex h-11 items-center justify-between gap-3 border-t line first:border-t-0">
+      <dt className="flex items-center gap-2.5 text-[14px] text-ink-2">
+        <span className="grid size-7 place-items-center rounded-[8px] bg-sunk text-ink-2" aria-hidden="true">
+          {icon}
+        </span>
+        {k}
+      </dt>
       <dd className="num text-[13px]">{v}</dd>
     </div>
   );

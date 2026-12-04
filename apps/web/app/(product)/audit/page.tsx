@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import { getData } from "@/lib/data";
 import { dayShort, lagosClock, lagosDate } from "@/lib/time";
 import type { AuditEntry } from "@/lib/types";
-import { Filters, LedgerId, PageTitle } from "@/components/ui";
+import { Filters, LedgerId, PageTitle, Pager, pageOf } from "@/components/ui";
+
+const PER = 30;
 
 export const metadata: Metadata = { title: "Audit" };
 
@@ -72,14 +74,32 @@ function summary(e: AuditEntry): string {
   }
 }
 
-export default async function AuditPage({ searchParams }: { searchParams: Promise<{ topic?: string }> }) {
-  const { topic } = await searchParams;
+/** A colour per kind of event, so a page of entries scans by type. */
+function typeTone(type: string): string {
+  if (type === "reject" || type === "untrusted-note") return "bg-coral-wash text-coral-text";
+  if (type === "buy" || type === "sold" || type.startsWith("retire") || type === "burn") return "bg-green-wash text-green";
+  if (type.startsWith("schedule")) return "bg-green-wash/60 text-green";
+  if (type === "mint" || type === "deliver" || type.startsWith("storage")) return "bg-sun/20 text-ink";
+  return "bg-sunk text-ink-2";
+}
+
+export default async function AuditPage({ searchParams }: { searchParams: Promise<{ topic?: string; page?: string }> }) {
+  const { topic, page: rawPage } = await searchParams;
   const t: Topic = TOPICS.includes(topic as Topic) ? (topic as Topic) : "all";
   const data = await getData();
   const live = data.ids !== null;
   const ens = data.ids?.ens;
   const agentName = (topic: AuditEntry["topic"]) => (ens && topic !== "seller" ? (topic === "buyer" ? ens.buyer : ens.issuer) : topic);
-  const rows = [...data.audit].reverse().filter((e) => t === "all" || e.topic === t).slice(0, 200);
+  const all = [...data.audit].reverse().filter((e) => t === "all" || e.topic === t);
+  const pages = Math.max(1, Math.ceil(all.length / PER));
+  const page = pageOf(rawPage, pages);
+  const rows = all.slice((page - 1) * PER, page * PER);
+  const href = (n: number) => {
+    const p = new URLSearchParams();
+    if (t !== "all") p.set("topic", t);
+    if (n > 1) p.set("page", String(n));
+    return `/audit${p.size ? `?${p}` : ""}`;
+  };
 
   return (
     <>
@@ -100,21 +120,23 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
             </tr>
           </thead>
           <tbody>
-            {rows.map((e) => (
-              <tr key={`${e.topic}-${e.seq}`} className="border-b line align-top last:border-b-0">
+            {rows.map((e, i) => (
+              <tr key={`${e.topic}-${e.seq}`} className="ledger-row border-b line align-top transition-colors last:border-b-0 hover:bg-paper" style={{ animationDelay: `${Math.min(i, 12) * 16}ms` }}>
                 <td className="num px-5 py-2.5 text-muted">{e.seq}</td>
                 <td className="num px-3 py-2.5 whitespace-nowrap">
                   {dayShort(lagosDate(new Date(e.at)))} {lagosClock(e.at)}
                 </td>
                 <td className="num px-3 py-2.5 whitespace-nowrap text-[12px]">{agentName(e.topic)}</td>
-                <td className="num px-3 py-2.5 whitespace-nowrap">{e.type}</td>
+                <td className="px-3 py-2.5 whitespace-nowrap">
+                  <span className={`num rounded-[6px] px-1.5 py-0.5 text-[12px] ${typeTone(e.type)}`}>{e.type}</span>
+                </td>
                 <td className={`px-3 py-2.5 pr-5 ${e.type === "reject" ? "text-coral-text" : "text-ink-2"}`}>{summary(e)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </section>
-      <p className="mt-3 text-[12px] text-muted">Latest {rows.length}</p>
+      <Pager page={page} pages={pages} total={all.length} per={PER} href={href} />
     </>
   );
 }

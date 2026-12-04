@@ -4,7 +4,7 @@ import { getData } from "@/lib/data";
 import { dayLong, hh } from "@/lib/time";
 import { kwh } from "@/lib/view";
 import type { Hour } from "@/lib/types";
-import { DecisionRow } from "@/components/decision-row";
+import { DayBar, DecisionRow } from "@/components/decision-row";
 import { Filters, PageTitle, Panel } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Decisions" };
@@ -36,12 +36,13 @@ export default async function DecisionsPage({ searchParams }: { searchParams: Pr
 
   return (
     <>
-      <PageTitle title="Decisions" sub="Newest first" />
+      <PageTitle title="Decisions" sub="Newest first. Open a row for the agent's reason." />
       <Filters label="Filter decisions" items={KINDS.map((x) => ({ href: x.id === "all" ? "/decisions" : `/decisions?kind=${x.id}`, label: x.label, count: count(x.id), on: k === x.id }))} />
 
       <div className="space-y-4">
         {days.map(({ d, hours }) => (
-          <Panel key={d.date} title={dayLong(d.date)}>
+          <Panel key={d.date} title={dayLong(d.date)} className="enter">
+            <DayBar hours={d.hours} />
             {k === "rejected" ? (
               <ul>
                 {hours.flatMap((h) =>

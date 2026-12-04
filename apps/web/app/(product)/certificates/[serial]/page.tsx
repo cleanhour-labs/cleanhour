@@ -5,7 +5,10 @@ import { STORAGE, isStorage, plantByName } from "@/lib/config";
 import { dayLong, hourRange, lagosClock, lagosOf } from "@/lib/time";
 import { kwh, price } from "@/lib/view";
 import { nftNow } from "@/lib/mirror";
+import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { ButtonLink, EnsName, LedgerId, PageTitle, PlantTag, TextLink } from "@/components/ui";
+import { Mark } from "@/components/mark";
 
 export async function generateMetadata({ params }: { params: Promise<{ serial: string }> }): Promise<Metadata> {
   return { title: `Certificate ${(await params).serial}` };
@@ -81,29 +84,64 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
     },
   ];
 
+  const retired = Boolean(now?.deleted || c.burnTx);
+  const seal = retired ? "Retired" : c.sale ? "Bought" : "Issued";
+  const source = stored ? "stored" : plant?.tech === "wind" ? "wind" : "solar";
   return (
     <>
+      <Link href="/certificates" className="mb-4 inline-flex items-center gap-1.5 text-[13px] text-ink-2 transition-colors hover:text-ink">
+        <ArrowLeft size={14} strokeWidth={1.6} aria-hidden="true" /> All certificates
+      </Link>
       <PageTitle title={`Certificate #${c.serial}`} sub={`${dayLong(l.date)}, ${hourRange(l.hour)}`} />
-      <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
-        <article className="panel relative overflow-hidden p-6 md:p-8" aria-label="The certificate">
-          <span className="absolute inset-x-0 top-0 h-1 bg-green" aria-hidden="true" />
-          <p className="flex items-baseline justify-between gap-3 text-[13px] text-ink-2">
-            <span>Hourly clean energy</span>
-            <span className="num text-[12px]">#{c.serial}</span>
-          </p>
-          <p className="fig mt-8 text-[56px] leading-none font-medium tracking-[-0.03em]">
-            {kwh(c.kWh)}
-            <span className="ml-2 text-[20px] font-normal tracking-normal text-ink-2">kWh</span>
-          </p>
-          <dl className="mt-8 grid grid-cols-2 gap-x-4 gap-y-4 border-t line pt-5 text-[13px]">
-            <Item k="Plant" v={<>{c.plant} <PlantTag simulated={plant?.simulated ?? true} /></>} />
-            <Item k="Source" v={stored ? `Battery, ${STORAGE.place}` : plant ? `${plant.tech === "wind" ? "Wind" : "Solar"}, ${plant.place}` : "Unknown"} />
-            <Item k="Hour, Lagos" v={`${hourRange(l.hour)}`} />
-            <Item k="Day" v={dayLong(l.date)} />
-            <Item k="Zone" v={plant?.zone ?? "NG-LAGOS"} />
-            <Item k="Status" v={status} />
-          </dl>
-          <p className="mt-6 text-[12px] text-muted">Demo attestation, not a registry certificate</p>
+      <div className="grid gap-4 lg:grid-cols-[1.15fr_1fr]">
+        <article className="cert enter relative overflow-hidden rounded-[var(--radius-panel)] p-3 md:p-4" aria-label="The certificate">
+          <div className="cert-frame relative h-full rounded-[10px] px-6 py-7 md:px-9 md:py-9">
+            <header className="flex items-center justify-between gap-4">
+              <span className="flex items-center gap-2.5">
+                <Mark size={26} />
+                <span className="text-[13px] font-medium tracking-[0.18em] uppercase">Cleanhour</span>
+              </span>
+              <span className="num text-[12px] text-ink-2">No. {String(c.serial).padStart(6, "0")}</span>
+            </header>
+
+            <p className="mt-8 text-center text-[12px] tracking-[0.28em] text-ink-2 uppercase">Certificate of hourly clean energy</p>
+            <p className="fig mt-4 text-center text-[64px] leading-none font-medium tracking-[-0.03em] md:text-[76px]">
+              {kwh(c.kWh)}
+              <span className="ml-2 text-[22px] font-normal tracking-normal text-ink-2">kWh</span>
+            </p>
+            <p className="mx-auto mt-5 max-w-[440px] text-center text-[14px] leading-6 text-ink-2">
+              This certifies that <b className="font-medium text-ink">{kwh(c.kWh)} kWh</b> of {source} energy from <b className="font-medium text-ink">{c.plant}</b>
+              {plant ? <> ({plant.place})</> : null} was {stored ? "delivered from storage" : "generated"} between{" "}
+              <b className="font-medium text-ink">{hourRange(l.hour)}</b> on {dayLong(l.date)}, Lagos time, checked against the weather and the plant&apos;s capacity before it was minted.
+            </p>
+
+            <dl className="mt-7 grid grid-cols-2 gap-x-4 gap-y-4 border-y line py-5 text-[13px] sm:grid-cols-3">
+              <Item k="Plant" v={<>{c.plant} <PlantTag simulated={plant?.simulated ?? true} /></>} />
+              <Item k="Source" v={stored ? `Battery, ${STORAGE.place}` : plant ? `${plant.tech === "wind" ? "Wind" : "Solar"}, ${plant.place}` : "Unknown"} />
+              <Item k="Zone" v={plant?.zone ?? "NG-LAGOS"} />
+              <Item k="Hour, Lagos" v={`${hourRange(l.hour)}`} />
+              <Item k="Minted" v={`${dayLong(l.date).split(",")[0]} at ${lagosClock(c.readAt)}`} />
+              <Item k="Status" v={status} />
+            </dl>
+
+            <div className="mt-7 flex items-end justify-between gap-6">
+              <div className="grid flex-1 grid-cols-2 gap-6 text-[12px]">
+                <Signature who="Issued by" name={ens ? <EnsName name={ens.issuer} /> : "the issuer"} />
+                <Signature who={c.sale ? "Matched to" : "Held by"} name={c.sale ? (ens ? <EnsName name={ens.buyer} /> : "dc-lagos") : "the seller"} />
+              </div>
+              <Seal label={seal} retired={retired} />
+            </div>
+
+            <p className="mt-6 text-center text-[11px] text-muted">
+              Demo attestation, not a registry certificate
+              {data.ids ? (
+                <>
+                  {" · "}
+                  <LedgerId id={data.ids.collection} kind="token" serial={c.serial} live={live} />
+                </>
+              ) : null}
+            </p>
+          </div>
         </article>
 
         <section className="panel p-6 md:p-8" aria-label="Trace">
@@ -128,6 +166,36 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
         </section>
       </div>
     </>
+  );
+}
+
+function Signature({ who, name }: { who: string; name: React.ReactNode }) {
+  return (
+    <div>
+      <div className="cert-sign h-7 border-b line-strong" aria-hidden="true" />
+      <p className="mt-1.5 text-muted">{who}</p>
+      <p className="mt-0.5 truncate">{name}</p>
+    </div>
+  );
+}
+
+/** The seal: a ring of text around the mark, green once the energy is claimed. */
+function Seal({ label, retired }: { label: string; retired: boolean }) {
+  const ring = `VERIFIED ON HEDERA · ${label.toUpperCase()} · CLEANHOUR · `;
+  return (
+    <div className={`seal relative grid size-[104px] shrink-0 place-items-center rounded-full ${retired ? "seal-retired" : ""}`} aria-label={`Seal: ${label}`} role="img">
+      <svg viewBox="0 0 100 100" className="seal-ring absolute inset-0 size-full" aria-hidden="true">
+        <defs>
+          <path id="seal-path" d="M50,50 m-38,0 a38,38 0 1,1 76,0 a38,38 0 1,1 -76,0" />
+        </defs>
+        <circle cx="50" cy="50" r="48" fill="none" stroke="currentColor" strokeWidth="1" />
+        <circle cx="50" cy="50" r="29" fill="none" stroke="currentColor" strokeWidth="0.6" strokeDasharray="2 2" />
+        <text fontSize="7.4" letterSpacing="1.2" fill="currentColor" className="num">
+          <textPath href="#seal-path">{ring}</textPath>
+        </text>
+      </svg>
+      <span className="relative text-[11px] font-semibold tracking-[0.12em] uppercase">{label}</span>
+    </div>
   );
 }
 
