@@ -28,10 +28,12 @@ export function Tabs({ waiting }: { waiting: number }) {
               <Link
                 href={a.href}
                 aria-current={on ? "page" : undefined}
-                className={`flex h-9 items-center gap-1.5 rounded-[8px] px-3 text-[14px] transition-colors ${on ? "bg-sunk font-medium text-ink" : "text-ink-2 hover:text-ink"}`}
+                className={`flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[14px] transition-[background-color,color,box-shadow] ${on ? "nav-on font-medium" : "text-ink-2 hover:bg-sunk hover:text-ink"}`}
               >
                 {a.label}
-                {a.href === "/controls" && waiting > 0 ? <span className="num text-[12px] text-coral-text">{waiting}</span> : null}
+                {a.href === "/controls" && waiting > 0 ? (
+                  <span className={`num grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[11px] ${on ? "bg-white/25 text-white" : "bg-coral text-white"}`}>{waiting}</span>
+                ) : null}
               </Link>
             </li>
           );
@@ -63,7 +65,7 @@ export function Dock({ waiting }: { waiting: number }) {
               href={href}
               aria-label={label}
               aria-current={on ? "page" : undefined}
-              className={`relative grid size-11 place-items-center rounded-[12px] transition-colors ${on ? "bg-paper/15" : "text-paper/70 hover:bg-paper/10"}`}
+              className={`relative grid size-11 place-items-center rounded-[12px] transition-colors ${on ? "nav-on" : "text-paper/70 hover:bg-paper/10"}`}
             >
               <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
               {href === "/controls" && waiting > 0 ? <span className="absolute top-2 right-2 size-1.5 rounded-full bg-coral" aria-hidden="true" /> : null}

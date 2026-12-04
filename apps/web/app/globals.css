@@ -23,23 +23,24 @@
   color-scheme: light;
 }
 .dark {
-  --paper: #17181c;
-  --surface: #1f2126;
-  --sunk: #101114;
-  --well: #2a2c32;
-  --well-2: #34373e;
-  --ink: #ecebe6;
-  --ink-2: #b9bac0;
-  --muted: #8d8f97;
-  --night: #d6d5cf;
+  /* Night in a green-energy key: deep forest surfaces, light sage text. Status colours stay distinct from the ground. */
+  --paper: #0f1f17;
+  --surface: #15291f;
+  --sunk: #0a1610;
+  --well: #1d3529;
+  --well-2: #254133;
+  --ink: #e4efe8;
+  --ink-2: #a9c1b3;
+  --muted: #7e978a;
+  --night: #c9dccf;
   --coral: #f26a44;
-  --coral-text: #ff9472;
-  --coral-wash: #3b2119;
-  --green: #3fae78;
-  --green-wash: #1b3327;
-  --leaf: #3f8461;
+  --coral-text: #ff9a78;
+  --coral-wash: #3d2219;
+  --green: #45c086;
+  --green-wash: #183a2a;
+  --leaf: #8fd3ae;
   --sun: #f2b533;
-  --dirty: #a9583f;
+  --dirty: #b8634a;
   color-scheme: dark;
 }
 
@@ -200,8 +201,12 @@
     background: var(--leaf);
     color: #0f2a1c;
   }
-  .dark .tip-bought {
-    color: #eafff3;
+  /* On the dark ground the bought square is light mint, so its dot turns dark to stay visible. */
+  .dark .cell-bought::after {
+    background: #0f3a26;
+  }
+  .dark .tip-real {
+    color: #06130c;
   }
   .tip-waiting {
     background: var(--green-wash);
@@ -340,6 +345,16 @@
   }
   .waiting-pulse {
     animation: pulse-ring 2.4s var(--ease-out) infinite;
+  }
+
+  /* The area you are in: a solid green pill, unmistakable in both themes. */
+  .nav-on {
+    background: var(--green);
+    color: #fff;
+    box-shadow: 0 2px 10px -3px color-mix(in srgb, var(--green) 70%, transparent);
+  }
+  .dark .nav-on {
+    color: #06130c;
   }
 
   /* The mark keeps its ink square visible on the night page. */

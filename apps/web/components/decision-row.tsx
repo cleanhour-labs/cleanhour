@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronDown } from "lucide-react";
+import { ArrowRight, ChevronDown } from "lucide-react";
 import type { Hour, HourState } from "@/lib/types";
 import { hh, hourRange } from "@/lib/time";
 import { STATE_LABEL, kwh, price, tally } from "@/lib/view";
@@ -59,8 +59,13 @@ export function DecisionRow({ h }: { h: Hour }) {
               </Link>
             ))}
             {serials.length > 4 ? <span className="text-[12px] text-muted">and {serials.length - 4} more</span> : null}
-            <Link href={`/hours?h=${h.id}`} scroll={false} className="ml-auto text-[12px] text-ink-2 underline decoration-ink/20 underline-offset-4 hover:text-ink">
+            <Link
+              href={`/hours?h=${h.id}`}
+              scroll={false}
+              className="group/open ml-auto inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-ink px-3 text-[13px] font-medium text-paper transition-[background-color,transform] hover:bg-night active:scale-[0.98]"
+            >
               Open the hour
+              <ArrowRight size={14} strokeWidth={1.8} className="transition-transform group-hover/open:translate-x-0.5" aria-hidden="true" />
             </Link>
           </p>
         </div>
