@@ -54,15 +54,24 @@ const NETS = {
     treasurySeedUSD: "1000.00", // operator -> dc-lagos-treasury, once
     sellerSeedUSD: "5.00", // operator -> seller, for issuance fees
     issuanceFeeUSD: "0.0003", // per /issue call: early/late roof hours batch 2-3 at a time
+    certChunkKwh: 100, // a plant-hour is issued as certificates of at most this many kWh
     supplyFeeUSD: "0.0001", // per /supply call, paid by the buyer
-    dailyBudgetNGN: 10_000, // buyer budget; converted to the USD cap at the day's rate
+    dailyBudgetNGN: 11_000, // buyer budget; converted to the USD cap at the day's rate (M5: 10,000 → 11,000 so a job hour is scheduled AND the budget binds; checked on the 3 Dec run)
+    // dc-lagos load (M5): base every hour + flexible jobs; window = Lagos hour indexes 0..23 (0 = 00:00 Lagos)
+    buyerLoad: {
+      baseKwh: 100,
+      jobs: [
+        { id: "batch-inference", kWh: 300, hours: 2, earliest: 0, deadline: 17 },
+        { id: "nightly-training", kWh: 300, hours: 1, earliest: 18, deadline: 23 },
+      ],
+    },
     buyerFloatUSD: "1.00", // buyer-held USD for x402 fees (x402 can't spend an allowance)
     plants: {
       "roof-lagos": roof,
       "solar-sim": { tech: "solar", capacityKw: 2000, simulated: true, ...solarAt },
       "wind-sim": { tech: "wind", capacityKw: 1500, simulated: true, ...windAt },
     } as Record<string, PlantSpec>,
-    initialHbar: { issuer: 60, seller: 10, buyer: 20, treasury: 10, vault: 2, facilitator: 10 }, // a mint costs ~0.405 HBAR
+    initialHbar: { issuer: 150, seller: 20, buyer: 30, treasury: 10, vault: 2, facilitator: 10 }, // ~150 certs/day at ~0.4 HBAR each (<=100 kWh certificates)
   },
   mainnet: {
     hederaNetwork: "mainnet",
@@ -80,8 +89,18 @@ const NETS = {
     treasurySeedUSD: "9.00",
     sellerSeedUSD: "0.50",
     issuanceFeeUSD: "0.0003",
+    certChunkKwh: 100,
     supplyFeeUSD: "0.0001",
     dailyBudgetNGN: 3_000,
+    // Same load as testnet (not scaled): a job hour (400 kWh = 1.20 USD) must still need the 2-of-2 on mainnet,
+    // and the 750 kW solar-sim's sunny hours (~435 kWh) can cover it.
+    buyerLoad: {
+      baseKwh: 100,
+      jobs: [
+        { id: "batch-inference", kWh: 300, hours: 2, earliest: 0, deadline: 17 },
+        { id: "nightly-training", kWh: 300, hours: 1, earliest: 18, deadline: 23 },
+      ],
+    },
     buyerFloatUSD: "0.10",
     // Scaled down so the sunniest hour prices just above the 1.00 USD approval threshold
     // (3 Dec peak: 435 kWh = 1.31 USD) and even a perfect hour (600 kWh = 1.80 USD) fits the daily cap.
@@ -90,7 +109,7 @@ const NETS = {
       "solar-sim": { tech: "solar", capacityKw: 750, simulated: true, ...solarAt },
       "wind-sim": { tech: "wind", capacityKw: 400, simulated: true, ...windAt },
     } as Record<string, PlantSpec>,
-    initialHbar: { issuer: 25, seller: 3, buyer: 4, treasury: 2, vault: 1, facilitator: 3 }, // issuer: ~45 certs/day x 0.45
+    initialHbar: { issuer: 35, seller: 3, buyer: 4, treasury: 2, vault: 1, facilitator: 3 }, // issuer: ~74 certs/day (<=100 kWh) x ~0.45
   },
 };
 
@@ -116,6 +135,9 @@ export const physics = {
   batchMaxHours: 6,
   batchValueMultiple: 3n, // send when queue value >= 3 x fee
 };
+
+/** HTS limits per transaction (mint and NFT transfers). */
+export const hts = { maxMintPerTx: 10, maxNftTransfersPerTx: 10 };
 
 /** Market rules (not network-specific). */
 export const market = {

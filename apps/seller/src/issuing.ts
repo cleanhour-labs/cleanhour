@@ -105,10 +105,11 @@ async function requestIssue(book: Book, plant: string, items: { hour: string; se
     console.log(`    gave up for now, hours stay queued: ${why}`);
     return false;
   }
-  const body = (await res.json()) as { facilitator?: string; results: { hour: string; status: string; serial?: number; reason?: string }[] };
+  const body = (await res.json()) as { facilitator?: string; results: { hour: string; status: string; serials?: number[]; reason?: string }[] };
   for (const r of body.results) {
-    book.requests[key(plant, r.hour)] = { status: r.status as "issued", serial: r.serial, reason: r.reason, paymentTx };
-    console.log(`    -> ${plant} ${r.hour}: ${r.status}${r.serial !== undefined ? ` serial ${r.serial}` : ""}${r.reason ? ` (${r.reason})` : ""}`);
+    book.requests[key(plant, r.hour)] = { status: r.status as "issued", serials: r.serials, reason: r.reason, paymentTx };
+    const s = r.serials ?? [];
+    console.log(`    -> ${plant} ${r.hour}: ${r.status}${s.length ? ` ${s.length} cert${s.length > 1 ? "s" : ""} (serials ${s.length > 3 ? `${s[0]}..${s.at(-1)}` : s.join(",")})` : ""}${r.reason ? ` (${r.reason})` : ""}`);
   }
   saveBook(book);
   await audit(sellerAudit, seller, "seller", "issue.request", `issue:${plant}:${items.map((i) => i.hour).join(",")}`, {
@@ -118,7 +119,7 @@ async function requestIssue(book: Book, plant: string, items: { hour: string; se
     fee: cfg.issuanceFeeUSD,
     paymentTx,
     facilitator: body.facilitator,
-    results: body.results.map((r) => ({ hour: r.hour, status: r.status, serial: r.serial, reason: r.reason })),
+    results: body.results.map((r) => ({ hour: r.hour, status: r.status, serials: r.serials, reason: r.reason })),
   });
   if (paymentTx) console.log(`    fee ${cfg.issuanceFeeUSD} USD paid via ${body.facilitator ?? "?"} ${link.tx(paymentTx)}`);
   return true;

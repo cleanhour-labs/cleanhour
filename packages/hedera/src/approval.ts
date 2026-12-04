@@ -36,7 +36,7 @@ async function findLive(payer: string, memo: string): Promise<string | null> {
 
 export type LargeBuyTerms = Omit<SaleTerms, "payer">;
 
-/** Deterministic: same offer -> same memo -> Hedera refuses a second identical schedule. */
+/** Deterministic: same bundle -> same memo -> Hedera refuses a second identical schedule. */
 export const scheduleMemo = saleMemo;
 
 export async function scheduleLargeBuy(t: LargeBuyTerms): Promise<{ scheduleId: string; txId?: string; existing: boolean }> {
@@ -44,16 +44,19 @@ export async function scheduleLargeBuy(t: LargeBuyTerms): Promise<{ scheduleId: 
   const col = collection();
   const usd = usdToken();
   const vault = vaultId().toString();
-  const owner = await waitFor(() => nft(col, t.serial), (n) => n?.owner === t.seller, 5);
-  if (owner?.owner !== t.seller) throw new OfferMismatch(`certificate ${t.serial} is not held by the seller`);
+  for (const serial of t.serials) {
+    const owner = await waitFor(() => nft(col, serial), (n) => n?.owner === t.seller, 5);
+    if (owner?.owner !== t.seller) throw new OfferMismatch(`certificate ${serial} is not held by the seller`);
+  }
   const bal = await tokenBalance(vault, usd);
   if (bal < t.priceUnits) throw new BudgetError(`vault holds ${fromUnits(bal)}, needs ${fromUnits(t.priceUnits)}`);
 
   const live = await findLive(buyer.id.toString(), scheduleMemo(t));
   if (live) return { scheduleId: live, existing: true };
 
-  const inner = new TransferTransaction()
-    .addNftTransfer(new NftId(TokenId.fromString(col), t.serial), t.seller, t.buyer)
+  let inner = new TransferTransaction();
+  for (const serial of t.serials) inner = inner.addNftTransfer(new NftId(TokenId.fromString(col), serial), t.seller, t.buyer);
+  inner = inner
     .addTokenTransfer(usd, vault, -t.priceUnits)
     .addTokenTransfer(usd, t.seller, t.priceUnits);
   try {
@@ -68,9 +71,9 @@ export async function scheduleLargeBuy(t: LargeBuyTerms): Promise<{ scheduleId: 
     const scheduleId = r.scheduleId!.toString();
     const txId = resp.transactionId.toString();
     await audit(auditTopic("buyer"), buyer, "buyer", "schedule.create", `schedule:${scheduleId}`, {
-      serial: t.serial,
+      serials: t.serials,
       price: fromUnits(t.priceUnits),
-      offerId: t.offerId,
+      ref: t.ref,
       scheduleId,
       tx: txId,
       note: "above approval threshold: waits for the human signature",

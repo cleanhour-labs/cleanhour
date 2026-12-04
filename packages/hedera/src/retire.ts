@@ -43,3 +43,46 @@ export async function retire(serial: number, claimText: string): Promise<{ retur
   await audit(auditTopic("buyer"), buyer, "buyer", "retire.burned", `retired:${serial}`, { serial, burnTx });
   return { returnTx, burnTx, already: false };
 }
+
+/**
+ * Retire one hour's certificates together (<= 10): ONE return transfer with the claim memo, then ONE burn.
+ * Resumes like retire(): certificates already back with the issuer are only burned; burned ones are skipped.
+ */
+export async function retireMany(serials: number[], claimText: string): Promise<{ returnTx?: string; burnTx?: string; burned: number[] }> {
+  const buyer = party("buyer");
+  const issuer = party("issuer");
+  const col = collection();
+  if (!serials.length || serials.length > 10) throw new Error("retire 1..10 certificates at a time");
+  const memo = `retire:${serials[0]}+${serials.length}:${claimText}`;
+  if (byteLength(memo) > 100) throw new Error(`retire memo is ${byteLength(memo)} bytes, max 100`);
+  // Right after a purchase the mirror can still show the seller as owner (2-4 s lag): wait until it shows
+  // the buyer (or the issuer / burned, on a resumed run) before deciding anything.
+  const settled = (o: { owner: string | null; deleted: boolean } | null) =>
+    !!o && (o.deleted || o.owner === buyer.id.toString() || o.owner === issuer.id.toString());
+  const state = await Promise.all(serials.map(async (s) => ({ s, n: await waitFor(() => nft(col, s), settled, 10) })));
+  const toReturn = state.filter((x) => x.n && !x.n.deleted && x.n.owner === buyer.id.toString()).map((x) => x.s);
+  const atIssuer = state.filter((x) => x.n && !x.n.deleted && x.n.owner === issuer.id.toString()).map((x) => x.s);
+  const elsewhere = state.filter((x) => x.n && !x.n.deleted && x.n.owner !== buyer.id.toString() && x.n.owner !== issuer.id.toString());
+  if (elsewhere.length) throw new Error(`certificates ${elsewhere.map((x) => x.s).join(",")} are not held by the buyer`);
+  let returnTx: string | undefined;
+  if (toReturn.length) {
+    let t = new TransferTransaction();
+    for (const s of toReturn) t = t.addNftTransfer(new NftId(TokenId.fromString(col), s), buyer.id, issuer.id);
+    const resp = await t.setTransactionMemo(memo).execute(buyer.client);
+    await resp.getReceipt(buyer.client);
+    returnTx = resp.transactionId.toString();
+    await audit(auditTopic("buyer"), buyer, "buyer", "retire.return", `retire:${toReturn.join(",")}`, { serials: toReturn, claim: claimText, tx: returnTx });
+  }
+  if (atIssuer.length) {
+    const l = await ledger();
+    for (const s of atIssuer) if (!Object.values(l).some((e) => e.serial === s && e.status === "delivered")) throw new Error(`certificate ${s} was never delivered; refusing to burn`);
+  }
+  const burn = [...toReturn, ...atIssuer];
+  if (!burn.length) return { burned: [] };
+  const resp = await new TokenBurnTransaction().setTokenId(col).setSerials(burn).execute(issuer.client);
+  await resp.getReceipt(issuer.client);
+  const burnTx = resp.transactionId.toString();
+  await audit(auditTopic("issuer"), issuer, "issuer", "burn", `burn:${burn.join(",")}`, { serials: burn, tx: burnTx });
+  await audit(auditTopic("buyer"), buyer, "buyer", "retire.burned", `retired:${burn.join(",")}`, { serials: burn, claim: claimText, burnTx });
+  return { returnTx, burnTx, burned: burn };
+}

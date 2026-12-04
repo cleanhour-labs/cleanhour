@@ -86,6 +86,9 @@ export async function desiredRecords(sub: Subname, fullName: string, now = new D
   if (sub === "issuer") Object.assign(text, { "market-topic": st.topics.market ?? "", "audit-topic": st.topics.audit.issuer ?? "" });
   if (sub === "dc-lagos") Object.assign(text, { "audit-topic": st.topics.audit.buyer ?? "", "grid-zone": "NG-LAGOS" });
 
+  // Never write an empty value: a missing topic id must not blank a record that's already set.
+  for (const [k, v] of Object.entries(text)) if (!v) delete text[k];
+
   // ENSIP-28: the agent's signing key (its Hedera ECDSA key, as an EVM account on Hedera's EVM chain id) consents.
   const evm = agentEvm(role);
   const expiresAt = consentExpiry(now);

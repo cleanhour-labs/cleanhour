@@ -14,6 +14,7 @@ import {
   getReading,
   initResourceServer,
   issuerPort,
+  hourEntries,
   ledger,
   link,
   loadState,
@@ -42,8 +43,11 @@ const deps: IssueDeps = {
   // The seller may ask seconds after posting; give the mirror up to 10 s to show the message.
   getReading: (plant, seq) => mirror.waitFor(() => getReading(plant, seq), (r) => r !== null, 10),
   existing: async (plant, hour) => {
-    const e = (await ledger())[`${plant}:${hour}`];
-    return e && e.serial >= 0 ? { serial: e.serial, delivered: e.status === "delivered", seq: e.seq } : null;
+    const entries = [...hourEntries(await ledger(), plant, hour).entries()].sort(([a], [b]) => a - b).map(([, e]) => e);
+    if (!entries.length) return null;
+    const done = entries.filter((e) => e.serial >= 0);
+    // delivered only if every chunk of the reading exists and is delivered (mint() finishes a partial set)
+    return { serials: done.map((e) => e.serial), delivered: false, seq: entries[0].seq };
   },
   seqUsed: async (plant, hour, seq) => seqUsed(await ledger(), plant, hour, seq),
   weather: async (plant, hour) => {
@@ -52,7 +56,7 @@ const deps: IssueDeps = {
   },
   mint: async (plant, hour, kWh, seq) => {
     const m = await mintCertificate(plant, hour, kWh, seq);
-    return { serial: m.serial, duplicate: m.duplicate, tx: m.mintTx };
+    return { serials: m.serials, duplicate: m.duplicate, tx: m.mintTxs[0] };
   },
 };
 
@@ -123,7 +127,7 @@ app.post("/issue", async (req, res) => {
             ...(r.detail ?? {}),
           });
         }
-        console.log(`${parsed.plant} ${item.hour} seq ${item.meterSeq}: ${r.status}${"reason" in r ? ` (${r.reason})` : ""}${"serial" in r ? ` serial ${r.serial}` : ""}`);
+        console.log(`${parsed.plant} ${item.hour} seq ${item.meterSeq}: ${r.status}${"reason" in r ? ` (${r.reason})` : ""}${"serials" in r ? ` serials ${r.serials.length > 3 ? `${r.serials[0]}..${r.serials.at(-1)} (${r.serials.length})` : r.serials.join(",")}` : ""}`);
       }
       return out;
     });

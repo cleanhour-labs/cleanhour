@@ -12,8 +12,8 @@ export interface IssueRequest {
   items: IssueItem[];
 }
 export type ItemResult =
-  | { hour: string; meterSeq: number; status: "issued"; serial: number; tx?: string }
-  | { hour: string; meterSeq: number; status: "duplicate"; serial: number }
+  | { hour: string; meterSeq: number; status: "issued"; serials: number[]; tx?: string }
+  | { hour: string; meterSeq: number; status: "duplicate"; serials: number[] }
   | { hour: string; meterSeq: number; status: "rejected"; reason: string; detail?: Record<string, unknown> };
 
 export const MAX_ITEMS = 6;
@@ -44,10 +44,11 @@ export function parseIssueRequest(body: unknown, now = new Date()): IssueRequest
 
 export interface IssueDeps {
   getReading(plant: string, seq: number): Promise<{ reading: Reading; consensusAt: Date } | null>;
-  existing(plant: string, hour: string): Promise<{ serial: number; delivered: boolean; seq?: number } | null>;
+  /** Certificates already minted for this plant-hour (any chunk); delivered = every chunk delivered. */
+  existing(plant: string, hour: string): Promise<{ serials: number[]; delivered: boolean; seq?: number } | null>;
   seqUsed(plant: string, hour: string, seq: number): Promise<boolean>;
   weather(plant: string, hour: string): Promise<HourWeather>;
-  mint(plant: string, hour: string, kWh: string, seq: number): Promise<{ serial: number; duplicate: boolean; tx?: string }>;
+  mint(plant: string, hour: string, kWh: string, seq: number): Promise<{ serials: number[]; duplicate: boolean; tx?: string }>;
 }
 
 export async function decideItem(plant: string, item: IssueItem, d: IssueDeps): Promise<ItemResult> {
@@ -55,10 +56,11 @@ export async function decideItem(plant: string, item: IssueItem, d: IssueDeps): 
   const reject = (reason: string, detail?: Record<string, unknown>): ItemResult => ({ ...base, status: "rejected", reason, detail });
 
   const prior = await d.existing(plant, item.hour);
-  if (prior?.delivered) {
-    // Same reading again = idempotent retry. A different reading for a certified hour is refused.
-    if (prior.seq === item.meterSeq) return { ...base, status: "duplicate", serial: prior.serial };
-    return reject(`hour already certified from meter seq ${prior.seq} (serial ${prior.serial})`);
+  if (prior) {
+    // A different reading for an hour that already has certificates is refused (no double issue).
+    if (prior.seq !== item.meterSeq) return reject(`hour already certified from meter seq ${prior.seq} (serials ${prior.serials.join(",")})`);
+    // Same reading again: idempotent retry (fully delivered), or finish a crashed partial mint below.
+    if (prior.delivered) return { ...base, status: "duplicate", serials: prior.serials };
   }
   if (await d.seqUsed(plant, item.hour, item.meterSeq)) return reject("meter seq already used for another hour");
 
@@ -77,5 +79,5 @@ export async function decideItem(plant: string, item: IssueItem, d: IssueDeps): 
   if (!check.ok) return reject(check.reason, detail);
 
   const m = await d.mint(plant, item.hour, r.kWh, item.meterSeq);
-  return m.duplicate ? { ...base, status: "duplicate", serial: m.serial } : { ...base, status: "issued", serial: m.serial, tx: m.tx };
+  return m.duplicate ? { ...base, status: "duplicate", serials: m.serials } : { ...base, status: "issued", serials: m.serials, tx: m.tx };
 }

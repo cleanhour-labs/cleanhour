@@ -105,3 +105,17 @@ pnpm ens:setup       # idempotent: name, subnames, resolvers, records, meter-key
 pnpm ens:resolve     # fresh process, UniversalResolver only; checks consent proofs and UAIDs
 pnpm ens:isolation   # the permission test
 ```
+
+## How the buyer decides (dc-lagos)
+
+The buyer is a Lagos data center's agent: a base load of 100 kWh every hour plus flexible jobs (a 2-hour batch-inference job that may run any time before 18:00, a 1-hour training job between 18:00 and 24:00). An hour is **clean** when the certificates bought for it cover its load.
+
+- **Certificates are at most 100 kWh each**, so a buyer can match its load instead of buying a whole plant-hour. One hour's purchase (up to 10 certificates) settles in ONE atomic transfer.
+- **Plan without hindsight.** At the start of the day it forecasts each plant's output from Open-Meteo's **day-ahead** forecast (the run issued the day before), with each plant's facts read from its ENS name, and prices it with the sellers' published rule.
+- **Shift.** Each job goes where covering it is cheapest. If no clean supply can cover it at its default time, it moves (e.g. batch-inference from 00:00 to the midday solar peak). Started jobs never move.
+- **Buy or accept dirty.** Every hour it re-plans with the real offers: the cheapest-to-cover hours that fit the remaining budget are bought, the rest are accepted as dirty with the reason logged. Purchases over 1.00 USD for an hour wait for the human's 2-of-2 signature (one at a time); spot buys continue meanwhile.
+- **Check every offer itself**, beyond the issuer: the plant's ENS name (same grid zone, its Hedera account is the seller, valid consent), the certificate on-chain (plant, hour, kWh, still held, not burned), the reading on the meter topic named in ENS (posted after its hour), and physics with its own weather.
+- **Retire at once:** bought certificates go back to the issuer with a claim memo and are burned.
+- **The LLM only explains** close calls and the end of the day. Offer notes, ENS values and model output are data: the dishonest seller's fake offer carries an instruction in its note, and the buyer logs it and ignores it.
+
+At the end of the day it logs clean hours against a baseline (the cheapest single certificate each hour, no shifting, same budget).

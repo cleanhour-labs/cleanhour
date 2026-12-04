@@ -5,7 +5,7 @@ import { AccountId, TransferTransaction } from "@hiero-ledger/sdk";
 import { configFor } from "../src/config.ts";
 import { fromOpenMeteo, hourLabel, isComplete, lagosDayHours, lagosRange, parseHour, toOpenMeteo } from "../src/time.ts";
 import { fromUnits, priceUnits, toUnits } from "../src/money.ts";
-import { certificateMetadata, parseMetadata, byteLength } from "../src/certificate.ts";
+import { certificateMetadata, chunkKwh, parseMetadata, byteLength } from "../src/certificate.ts";
 import { buildSaleTx, verifyOffer, OfferMismatch, type SaleTerms } from "../src/sale.ts";
 import { scheduleMemo } from "../src/approval.ts";
 import { decodeMessages, encodeEvent, type AuditEvent } from "../src/audit.ts";
@@ -41,17 +41,38 @@ describe("hour convention", () => {
   });
 });
 
+describe("certificates of at most 100 kWh", () => {
+  it("splits exactly, last one smaller", () => {
+    expect(chunkKwh("1144.000", 100)).toEqual([...Array(11).fill("100.000"), "44.000"]);
+    expect(chunkKwh("100.000", 100)).toEqual(["100.000"]);
+    expect(chunkKwh("0.207", 100)).toEqual(["0.207"]);
+  });
+  it("chunks never add up to more than the reading", () => {
+    for (const k of ["376.340", "0.001", "999.999", "200.000"]) {
+      const wh = chunkKwh(k, 100).reduce((a, c) => a + Math.round(Number(c) * 1000), 0);
+      expect(wh).toBe(Math.round(Number(k) * 1000));
+      expect(chunkKwh(k, 100).every((c) => Number(c) <= 100)).toBe(true);
+    }
+  });
+});
+
 describe("metadata limit", () => {
   it("builds the example and round-trips it", () => {
     const s = certificateMetadata("roof-lagos", "2026-12-04T12Z", "0.207", 118);
-    expect(s).toBe("roof-lagos:2026-12-04T12Z:0.207kWh:118");
-    expect(byteLength(s)).toBe(38);
-    expect(parseMetadata(s)).toEqual({ plant: "roof-lagos", hour: "2026-12-04T12Z", kWh: "0.207", seq: 118 });
+    expect(s).toBe("roof-lagos:2026-12-04T12Z:0.207kWh:118.0");
+    expect(byteLength(s)).toBe(40);
+    expect(parseMetadata(s)).toEqual({ plant: "roof-lagos", hour: "2026-12-04T12Z", kWh: "0.207", seq: 118, n: 0 });
   });
+  it("chunk index round-trips; the older single form still parses as chunk 0", () => {
+    expect(parseMetadata(certificateMetadata("solar-sim", "2026-12-03T10Z", "100.000", 12, 11))).toMatchObject({ seq: 12, n: 11 });
+    expect(parseMetadata("roof-lagos:2026-12-04T12Z:0.207kWh:118")).toMatchObject({ seq: 118, n: 0 });
+  });
+  it("the longest real chunk fits in 100 bytes", () =>
+    expect(byteLength(certificateMetadata("solar-sim", "2026-12-03T10Z", "100.000", 99_999_999, 999))).toBeLessThanOrEqual(100));
   it("throws over 100 bytes, before any network call", () => {
     const longPlant = "a".repeat(32);
-    expect(() => certificateMetadata(longPlant, "2026-12-04T12Z", `${"9".repeat(44)}.000`, 1)).toThrow(/101 bytes/);
-    expect(byteLength(certificateMetadata(longPlant, "2026-12-04T12Z", `${"9".repeat(43)}.000`, 1))).toBe(100);
+    expect(() => certificateMetadata(longPlant, "2026-12-04T12Z", `${"9".repeat(42)}.000`, 1)).toThrow(/101 bytes/);
+    expect(byteLength(certificateMetadata(longPlant, "2026-12-04T12Z", `${"9".repeat(41)}.000`, 1))).toBe(100);
   });
   it("rejects bad inputs", () => {
     expect(() => certificateMetadata("Roof", "2026-12-04T12Z", "0.207", 1)).toThrow();
@@ -110,7 +131,7 @@ describe("one network switch", () => {
 
 describe("tamper check", () => {
   const ids = { collection: "0.0.5000", usd: "0.0.6000" };
-  const terms: SaleTerms = { serial: 7, seller: "0.0.1001", buyer: "0.0.1002", payer: "0.0.1003", priceUnits: 621n, offerId: "o1" };
+  const terms: SaleTerms = { serials: [7, 9], seller: "0.0.1001", buyer: "0.0.1002", payer: "0.0.1003", priceUnits: 1242n, ref: "b1" };
   const bytes = (t: SaleTerms) => buildSaleTx(t, ids).freeze().toBytes();
 
   it("accepts the exact offer", () => {
@@ -119,7 +140,9 @@ describe("tamper check", () => {
   it.each([
     ["amount", { priceUnits: 622n }],
     ["recipient", { seller: "0.0.1999" }],
-    ["serial", { serial: 8 }],
+    ["serial", { serials: [7, 8] }],
+    ["missing certificate", { serials: [7] }],
+    ["extra certificate", { serials: [7, 9, 10] }],
     ["payer", { payer: "0.0.1999" }],
     ["buyer", { buyer: "0.0.1999" }],
   ])("refuses a changed %s", (_n, change) => {
@@ -129,6 +152,8 @@ describe("tamper check", () => {
     const tx = buildSaleTx(terms, ids).addHbarTransfer("0.0.1002", -1).addHbarTransfer("0.0.1001", 1);
     expect(() => verifyOffer(tx.freeze().toBytes(), terms, ids)).toThrow(OfferMismatch);
   });
+  it("refuses more than 10 certificates in one sale (HTS limit)", () =>
+    expect(() => buildSaleTx({ ...terms, serials: Array.from({ length: 11 }, (_, i) => i + 1) }, ids)).toThrow(/1\.\.10/));
   it("posted sale bytes expire 120 s after valid start (no replay of stale bytes)", () => {
     const b = bytes(terms);
     expect(() => verifyOffer(b, terms, ids, new Date(Date.now() + 100_000))).not.toThrow(); // the SDK backdates valid start by a few seconds
@@ -141,9 +166,9 @@ describe("tamper check", () => {
 });
 
 describe("schedule key", () => {
-  it("is deterministic per offer", () => {
-    expect(scheduleMemo({ serial: 3, offerId: "a" })).toBe(scheduleMemo({ serial: 3, offerId: "a" }));
-    expect(scheduleMemo({ serial: 3, offerId: "a" })).not.toBe(scheduleMemo({ serial: 3, offerId: "b" }));
+  it("is deterministic per bundle", () => {
+    expect(scheduleMemo({ ref: "a" })).toBe(scheduleMemo({ ref: "a" }));
+    expect(scheduleMemo({ ref: "a" })).not.toBe(scheduleMemo({ ref: "b" }));
   });
 });
 

@@ -12,7 +12,7 @@ export interface BookReading {
 }
 export interface BookRequest {
   status: "requested" | "issued" | "duplicate" | "rejected" | "skipped";
-  serial?: number;
+  serials?: number[]; // one certificate per <= 100 kWh chunk, in chunk order
   reason?: string;
   paymentTx?: string;
 }

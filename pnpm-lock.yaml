@@ -213,6 +213,12 @@ importers:
 
   apps/buyer:
     dependencies:
+      '@cleanhour/energy':
+        specifier: workspace:*
+        version: link:../../packages/energy
+      '@cleanhour/ens':
+        specifier: workspace:*
+        version: link:../../packages/ens
       '@cleanhour/hedera':
         specifier: workspace:*
         version: link:../../packages/hedera
