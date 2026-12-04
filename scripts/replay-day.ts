@@ -74,20 +74,30 @@ const sellerLoop = setInterval(async () => {
 try {
   console.log("\nstart of day");
   await buyer.startDay(day, lagosDayHours(day));
-  await battery?.startDay(day, lagosDayHours(day));
+  await battery?.startDay(day, lagosDayHours(day)).catch((e) => console.log(`battery: plan failed: ${(e as Error).message}`));
   for (const [i, h] of hours.entries()) {
     const t0 = Date.now();
+    // Every step is idempotent: a transient network error (e.g. testnet gRPC deadlines) retries the step.
+    for (let attempt = 1; ; attempt++) {
+      try {
     console.log(`\n[${i + 1}/${hours.length}] ${h} (Lagos ${lagosRange(h)}) ended`);
     await processHours([h], lagosDayHours(day), i === 23); // M2: readings + issuance (idempotent)
     updateLastReadings(h); // meter keys → ENS last-reading, in the background
     await postOffers([h], lagosDayHours(day));
     // The dishonest seller's beat: once, at the first night hour with wind certificates on sale.
     if (dishonest && !fakePosted && (await postFakeOffer(h))) fakePosted = true;
-    await battery?.dischargeStep(day, lagosDayHours(day), h); // storage on offer before the buyer decides
+    await battery?.dischargeStep(day, lagosDayHours(day), h).catch((e) => console.log(`    battery: discharge failed (retried next step): ${(e as Error).message}`)); // storage on offer before the buyer decides
     await buyer.step(day, lagosDayHours(day), h);
-    await battery?.chargeStep(day, h); // the buyer gets first pick of midday supply
+    await battery?.chargeStep(day, h).catch((e) => console.log(`    battery: charge failed: ${(e as Error).message}`)); // the buyer gets first pick of midday supply
     await settleSold();
     if (battery) await settleSold(console.log, "battery");
+        break;
+      } catch (e) {
+        if (attempt >= 3) throw e;
+        console.log(`  step ${h} failed (${(e as Error).message.slice(0, 120)}), retrying in ${20 * attempt}s (attempt ${attempt + 1}/3)`);
+        await new Promise((r) => setTimeout(r, 20_000 * attempt));
+      }
+    }
     const wait = stepMs - (Date.now() - t0);
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   }

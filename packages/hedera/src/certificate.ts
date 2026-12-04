@@ -4,7 +4,7 @@ import { Hbar, NftId, TokenId, TokenMintTransaction, TransferTransaction } from 
 const MINT_MAX_FEE_HBAR_PER_NFT = 1;
 import { cfg, hts, link } from "./config.ts";
 import { collection, party, type Party } from "./client.ts";
-import { allNfts } from "./mirror.ts";
+import { allNfts, nft } from "./mirror.ts";
 import { audit } from "./audit.ts";
 import { loadLedger, loadState, saveLedger, type Ledger, type LedgerEntry } from "./state.ts";
 import { isComplete, parseHour } from "./time.ts";
@@ -144,6 +144,13 @@ export async function mintCertificate(plant: string, hour: string, kWh: string, 
     });
   }
 
+  // A delivery may have landed even though the client timed out: ask the mirror who holds each minted serial.
+  for (const n of chunks.map((_, k) => k).filter((k) => l[ledgerKey(plant, hour, k)].status === "minted")) {
+    const e = l[ledgerKey(plant, hour, n)];
+    const held = await nft(col, e.serial);
+    if (held?.owner === seller.id.toString()) l[ledgerKey(plant, hour, n)] = { ...e, status: "delivered" };
+  }
+  saveLedger(l);
   const toDeliver = chunks.map((_, n) => n).filter((n) => l[ledgerKey(plant, hour, n)].status === "minted");
   for (let i = 0; i < toDeliver.length; i += hts.maxNftTransfersPerTx) {
     const batch = toDeliver.slice(i, i + hts.maxNftTransfersPerTx);

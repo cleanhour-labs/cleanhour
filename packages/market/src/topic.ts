@@ -1,5 +1,5 @@
 // Post to / read from the market topic. Reads are incremental (by sequence number) and sender-checked.
-import { TopicMessageSubmitTransaction } from "@hiero-ledger/sdk";
+import { TopicMessageSubmitTransaction, TransactionReceiptQuery } from "@hiero-ledger/sdk";
 import { loadState, mirror, type Party } from "@cleanhour/hedera";
 
 type MirrorTopicMessage = mirror.MirrorTopicMessage;
@@ -13,13 +13,17 @@ export function marketTopic(): string {
 }
 
 export async function postMarket(by: Party, msg: MarketMsg): Promise<{ seq: number; txId: string }> {
-  const resp = await new TopicMessageSubmitTransaction()
-    .setTopicId(marketTopic())
-    .setMessage(JSON.stringify(msg))
-    .setMaxChunks(8)
-    .execute(by.client);
-  const r = await resp.getReceipt(by.client);
-  return { seq: r.topicSequenceNumber?.toNumber() ?? -1, txId: resp.transactionId.toString() };
+  const tx = new TopicMessageSubmitTransaction().setTopicId(marketTopic()).setMessage(JSON.stringify(msg)).setMaxChunks(8).freezeWith(by.client);
+  try {
+    const resp = await tx.execute(by.client);
+    const r = await resp.getReceipt(by.client);
+    return { seq: r.topicSequenceNumber?.toNumber() ?? -1, txId: resp.transactionId.toString() };
+  } catch (e) {
+    // The SDK retried after a transient error and the first attempt had already landed: read its receipt.
+    if (!String((e as Error).message).includes("DUPLICATE_TRANSACTION") || !tx.transactionId) throw e;
+    const r = await new TransactionReceiptQuery().setTransactionId(tx.transactionId).execute(by.client);
+    return { seq: r.topicSequenceNumber?.toNumber() ?? -1, txId: tx.transactionId.toString() };
+  }
 }
 
 export interface Received {

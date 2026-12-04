@@ -154,7 +154,8 @@ export async function setup(log: Log = console.log): Promise<State> {
   st = loadState(); // createPlant saved the meter topics; don't overwrite them with this older copy
   if (!st.topics.market) {
     // Offers, accepts and sale bytes. Either agent may post; readers check who paid for each message.
-    const t = await createTopic("cleanhour market", new KeyList([keyFor("seller").publicKey, keyFor("buyer").publicKey], 1));
+    // Any of our market agents may post (seller and battery sell; buyer and battery buy). 1-of-3.
+    const t = await createTopic("cleanhour market", new KeyList([keyFor("seller").publicKey, keyFor("buyer").publicKey, keyFor("battery").publicKey], 1));
     st.topics.market = t.id;
     saveState(st);
     log(`market topic: ${t.id} ${link.topic(t.id)}`);

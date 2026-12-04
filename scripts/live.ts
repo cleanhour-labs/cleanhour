@@ -67,7 +67,7 @@ async function ensureDay(day: string) {
   if (started.has(day)) return;
   log(`start of Lagos day ${day}`);
   await buyer.startDay(day, lagosDayHours(day));
-  await battery?.startDay(day, lagosDayHours(day));
+  await battery?.startDay(day, lagosDayHours(day)).catch((e) => console.log(`battery: plan failed: ${(e as Error).message}`));
   started.add(day);
 }
 
@@ -81,9 +81,9 @@ async function runHour(h: string) {
   updateLastReadings(h);
   await postOffers([h], dayHours);
   if (dishonest && !fakes.has(day) && (await postFakeOffer(h))) fakes.add(day);
-  await battery?.dischargeStep(day, dayHours, h);
+  await battery?.dischargeStep(day, dayHours, h).catch((e) => log(`battery: discharge failed: ${(e as Error).message}`));
   await buyer.step(day, dayHours, h);
-  await battery?.chargeStep(day, h);
+  await battery?.chargeStep(day, h).catch((e) => log(`battery: charge failed: ${(e as Error).message}`));
   await settleSold();
   if (battery) await settleSold(log, "battery");
   if (h === dayHours[23]) {

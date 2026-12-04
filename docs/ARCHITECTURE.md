@@ -25,6 +25,9 @@ Certificates are demo attestations, not accredited registry certificates. Say so
                                               ▼                                  │
                                      GET /supply + x402 fee  ◄──────────  buyer dc-lagos (apps/buyer)
                                                                           plans, checks, buys, retires
+                                     POST /storage/charge|discharge ◄──  battery-sim (apps/battery)
+                                     (SoC ledger: burn charge certs,      buys midday certs to charge,
+                                      mint storage certs within SoC)      sells storage certs in the evening
  every agent ── audit events ──► its own HCS audit topic          every agent ── identity ──► ENS (Sepolia)
 ```
 
@@ -32,6 +35,7 @@ Certificates are demo attestations, not accredited registry certificates. Say so
 - **seller**: one service for all three plants. Posts hourly readings, pays the issuer to certify hours worth the fee, posts priced offers, answers buyers on the market topic.
 - **buyer (dc-lagos)**: a Lagos data center. Base load 100 kWh/h plus flexible jobs. Plans each day from the day-ahead forecast, shifts jobs to clean hours, buys certificates to cover hours, retires them, under a naira budget with a human 2-of-2 approval for large buys.
 - **dc-lagos-treasury**: holds the buyer's money; grants it an HTS allowance (the hard spending cap) and funds the 2-of-2 vault.
+- **battery (battery-sim)**: storage. Buys midday certificates; the issuer **burns** them into the battery's state of charge (the issuer's ledger is the only SoC anyone trusts) and later mints **storage certificates** (`battery-sim:<hour>:…`) only within what it holds. Sells them at a premium. It never resells a midday certificate.
 
 ## 2. Where everything lives (start from ENS)
 
@@ -43,6 +47,7 @@ Start from **`issuer.cleanhour.eth`** on Sepolia (ENSv2). Read text records thro
 | `issuer.cleanhour.eth` | `certificate-collection`, `usd-token`, `market-topic`, `audit-topic`, `seller-audit-topic`, `hedera-account` |
 | `dc-lagos.cleanhour.eth` | `audit-topic` (the buyer's: **the main source for the proof page**), `hedera-account`, `grid-zone` |
 | `roof-lagos` / `solar-sim` / `wind-sim` `.cleanhour.eth` | `meter-topic`, `last-reading`, `tech`, `capacity-kw`, `lat`, `lon`, `place`, `grid-zone`, `hedera-account` |
+| `battery.cleanhour.eth` | `tech=storage`, `capacity-kwh`, `max-kw`, `efficiency`, `grid-zone`, `hedera-account` (sells plant `battery-sim`) |
 
 Every name also has `agent-context` (JSON: what the agent does), `uaid` (HCS-14 agent id), an ENSIP-28 linked
 account with signed consent (`accounts[296]` + proof, data records), and sellers/issuer a `payment-preference`
@@ -50,16 +55,22 @@ account with signed consent (`accounts[296]` + proof, data records), and sellers
 
 `hedera-account` is CAIP-10: `hedera:testnet:0.0.11718644`. The prefix tells you the Hedera network.
 
-**Current testnet ids** (they change when testnet is reset with `pnpm testnet:fresh`; read them from ENS in code):
+**Current testnet ids** (as of 4 Dec 11:15 Lagos, after a reset). The collection and the meter/market topics
+**change every time testnet is reset** with `pnpm testnet:fresh`, so **always read them from ENS in code** (the
+issuer name lists the collection and the market topic; each plant lists its meter topic). Accounts, the USD token
+and the audit topics stay the same.
 
-| | id |
-|---|---|
-| issuer / seller / buyer / treasury / vault | 0.0.11718642 / 0.0.11718643 / 0.0.11718644 / 0.0.11718645 / 0.0.11718647 |
-| USD stand-in token (tUSD, 6 decimals) | 0.0.11718650 (mainnet: real USDC 0.0.456858) |
-| certificate collection | 0.0.11723129 |
-| meter topics roof / solar / wind | 0.0.11723130 / 0.0.11723131 / 0.0.11723132 |
-| market topic | 0.0.11723133 |
-| audit topics issuer / seller / buyer | 0.0.11718652 / 0.0.11718653 / 0.0.11718655 |
+| | id | changes on reset? |
+|---|---|---|
+| issuer / seller / buyer / treasury / vault | 0.0.11718642 / 0.0.11718643 / 0.0.11718644 / 0.0.11718645 / 0.0.11718647 | no |
+| battery | 0.0.11726298 | no |
+| USD stand-in token (tUSD, 6 decimals) | 0.0.11718650 (mainnet: real USDC 0.0.456858) | no |
+| audit topics issuer / seller / buyer / battery | 0.0.11718652 / 0.0.11718653 / 0.0.11718655 / 0.0.11726300 | no |
+| certificate collection | 0.0.11726855 | **yes** (ENS `issuer` → `certificate-collection`) |
+| meter topics roof / solar / wind | 0.0.11726857 / 0.0.11726859 / 0.0.11726860 | **yes** (ENS plant → `meter-topic`) |
+| market topic | 0.0.11726861 | **yes** (ENS `issuer` → `market-topic`) |
+
+Audit topics keep every run's history: filter by `data.day` and the collection a certificate belongs to.
 
 Mirror node: `https://testnet.mirrornode.hedera.com/api/v1` (mainnet: `https://mainnet-public.mirrornode.hedera.com/api/v1`).
 Explorer links: `https://hashscan.io/testnet/{transaction|token|topic|account|schedule}/<id>`.
@@ -101,9 +112,9 @@ Mirror queries:
 `source` is `deye` (the real roof) or `sim`. The certificate's `meterSeq` is this message's sequence number:
 `GET /topics/{meterTopic}/messages/{seq}`.
 
-### 5.2 Market topic (seller or buyer may post; check the sender)
+### 5.2 Market topic (seller, buyer or battery may post; check the sender)
 
-The topic accepts both agents, so **check `payer_account_id`** on each mirror message: `offer`, `sale`, `cosigned`, `decline` must come from the seller; `accept` from the buyer. Drop anything else.
+The topic accepts three agents (1-of-3 submit key), so **check `payer_account_id`** on each mirror message: `offer`, `sale`, `cosigned`, `decline` must come from the seller or the battery (a `battery-sim` offer only from the battery, any other plant only from the seller); `accept` from the buyer or the battery (it buys midday certificates to charge). Drop anything else.
 
 | type | fields |
 |---|---|
@@ -164,9 +175,10 @@ certificate's `meterSeq` is the sequence number of its `storage.discharge` event
 
 1. Resolve `dc-lagos.cleanhour.eth` → `audit-topic`; read it from the mirror, decode, dedupe by `id`.
 2. Keep `type: "book"` with `data.day === <day>` and an hour `data.hour`. **The last entry per hour wins** (a resumed run may write more than one). `clean` = green box, otherwise grey with `why`.
-3. For each green hour, find the `buy` event with that `hour` (spot), or the `schedule.waiting` with that `hour` plus its `schedule.approved`, then the `retire.return`/`retire.burned` with those `serials`: link the certificates (`hashscan …/token/<collection>/<serial>`), the purchase tx and the burn tx. A certificate's metadata links back to its reading (`meterSeq`) on the plant's `meter-topic`.
-4. Header: the `coverage` event (clean hours vs baseline, kWh matched) and the last `book` entry (budget: cap, spent, left; cap from naira via the `rate` event).
-5. Show the guardrails: `schedule.waiting` (and when it was approved), `budget-stop` hours, `reject` events (the dishonest seller, with both reasons), and the `untrusted-note` (the injection string, shown as data).
+3. A green hour may be covered by **storage** (certificates of plant `battery-sim`): show it differently (e.g. a battery icon) and link its `storage.discharge` record on the issuer topic, whose `sources` list the burned midday certificates it came from.
+4. For each green hour, find the `buy` event with that `hour` (spot), or the `schedule.waiting` with that `hour` plus its `schedule.approved`, then the `retire.return`/`retire.burned` with those `serials`: link the certificates (`hashscan …/token/<collection>/<serial>`), the purchase tx and the burn tx. A certificate's metadata links back to its reading (`meterSeq`) on the plant's `meter-topic`.
+5. Header: the `coverage` event (clean hours vs baseline, kWh matched; on a battery day also `storage.withBattery` vs `storage.withoutBattery` and `storage.hoursCoveredByStorage`) and the last `book` entry (budget: cap, spent, left; cap from naira via the `rate` event).
+6. Show the guardrails: `schedule.waiting` (and when it was approved), `budget-stop` hours, `reject` events (the dishonest seller, with both reasons), and the `untrusted-note` (the injection string, shown as data).
 
 The annual-vs-hourly picture: a yearly certificate would call all 24 hours green; the boxes show which hours actually were.
 
@@ -186,7 +198,7 @@ The annual-vs-hourly picture: a yearly certificate would call all 24 hours green
 | `packages/market` | market message schemas, pricing rule, supply view |
 | `packages/paid` | x402 on Base (CoinGecko rate, LLM), Base spend guard |
 | `packages/ens` | ENSv2 setup, records, UniversalResolver reads |
-| `apps/issuer`, `apps/seller`, `apps/buyer`, `apps/facilitator` | the agents and our own x402 facilitator |
+| `apps/issuer`, `apps/seller`, `apps/buyer`, `apps/battery`, `apps/facilitator` | the agents and our own x402 facilitator |
 | `scripts/` | `setup`, `e2e`, `replay-day`, `ens-*`, `approve`, `retire-held`, `testnet-fresh` |
 | `docs/design/` | the design notes for each milestone (decisions and why) |
 

@@ -15,7 +15,7 @@ const dir = path.join(ROOT, "state");
 const archive = path.join(dir, `archive-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}`);
 fs.mkdirSync(archive, { recursive: true });
 fs.copyFileSync(path.join(dir, `${cfg.network}.json`), path.join(archive, `${cfg.network}.json`));
-for (const f of ["issuer-ledger", "seller", "seller-market", "buyer"].map((s) => `${cfg.network}-${s}.json`)) {
+for (const f of ["issuer-ledger", "seller", "seller-market", "buyer", "battery", "battery-market", "storage-battery-sim"].map((s) => `${cfg.network}-${s}.json`)) {
   if (fs.existsSync(path.join(dir, f))) fs.renameSync(path.join(dir, f), path.join(archive, f));
 }
 console.log(`archived books to ${path.relative(ROOT, archive)}`);
