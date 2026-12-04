@@ -83,7 +83,15 @@ export async function desiredRecords(sub: Subname, fullName: string, now = new D
       "meter-topic": st.topics.meter[sub] ?? "",
     });
   }
-  if (sub === "issuer") Object.assign(text, { "market-topic": st.topics.market ?? "", "audit-topic": st.topics.audit.issuer ?? "" });
+  // The front end can discover everything from issuer.<name>.eth: collection, USD token and topics.
+  if (sub === "issuer")
+    Object.assign(text, {
+      "market-topic": st.topics.market ?? "",
+      "audit-topic": st.topics.audit.issuer ?? "",
+      "certificate-collection": st.collection ?? "",
+      "usd-token": usdToken(),
+      "seller-audit-topic": st.topics.audit.seller ?? "",
+    });
   if (sub === "dc-lagos") Object.assign(text, { "audit-topic": st.topics.audit.buyer ?? "", "grid-zone": "NG-LAGOS" });
 
   // Never write an empty value: a missing topic id must not blank a record that's already set.

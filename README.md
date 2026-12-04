@@ -6,6 +6,8 @@ Built for ETHGlobal Agentic Markets. Work in progress.
 
 > Certificates are demo attestations, not accredited registry certificates.
 
+**Building on Cleanhour (proof page, dashboard)?** Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): every topic, record and message format, and how to build the 24-hour proof page from public data. Design decisions per milestone are in [docs/design/](docs/design/).
+
 ## Agents
 
 - **Issuer**: runs physics checks on meter readings, mints certificates, charges fees over x402.

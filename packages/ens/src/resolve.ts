@@ -11,7 +11,7 @@ const REC = parseAbi([
 ]);
 
 export const HEDERA_EVM_CHAIN: Record<string, number> = { "hedera:mainnet": 295, "hedera:testnet": 296 };
-export const TEXT_KEYS = ["agent-context", "agent-endpoint[web]", "hedera-account", "uaid", "grid-zone", "tech", "capacity-kw", "lat", "lon", "place", "meter-topic", "last-reading", "market-topic", "audit-topic"] as const;
+export const TEXT_KEYS = ["agent-context", "agent-endpoint[web]", "hedera-account", "uaid", "grid-zone", "tech", "capacity-kw", "lat", "lon", "place", "meter-topic", "last-reading", "market-topic", "audit-topic", "certificate-collection", "usd-token", "seller-audit-topic"] as const;
 
 export interface AgentRecord {
   name: string;
