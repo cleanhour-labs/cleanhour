@@ -151,6 +151,12 @@ Show them as raw text; they cover the allowance, the fee float, vault funding an
 **Issuer**: `mint` (`plant`, `hour`, `kWh`, `seq`, `chunks[{n, kWh, serial}]`, `tx`), `deliver` (`serials[]`, `to`, `tx`),
 `reject` (`plant`, `hour`, `meterSeq`, `meterTopic`, `reason`, `kWh`, `avgKw`, `limitKw`, `ghi`, `wind80`), `burn` (`serials[]`, `tx`).
 
+**Issuer, storage**: `storage.charge` (`plant`, `serials[]` burned, `certHours[]`, `kWh`, `stored`, `efficiency`, `socAfter`, `pullTx`, `burnTx`),
+`storage.discharge` (`plant`, `hour`, `kWh`, `maxKw`, `socBefore`, `socAfter`, `sources[{kWh, burnedSerials[], chargedFrom[]}]`). A storage
+certificate's `meterSeq` is the sequence number of its `storage.discharge` event on the issuer's audit topic.
+
+**Battery** (its own audit topic, `battery.cleanhour.eth`): `plan` (charge hours), `charge`, `storage.offer` (`priceUSD`, `premium`, `breakEvenMultiple`, `marginMultiple`), `sold`, plus Agent Kit entries for its NFT allowances.
+
 **Seller**: `issue.request` (`plant`, `hours[]`, `why`, `fee`, `paymentTx`, `facilitator`, `results[{hour, status, serials, reason}]`),
 `issue.skip` (`worth` < `fee`), `sold` (`offerId`, `serial`, `to`, `price`), `schedule.cosign`.
 

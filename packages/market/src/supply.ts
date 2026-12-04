@@ -42,7 +42,8 @@ export function liveOffers(offers: Offer[], now: Date): Map<number, Offer> {
 export function supplyView(p: {
   nfts: NftRow[];
   offers: Offer[];
-  seller: string;
+  /** Who may sell each plant's certificates (generation plants → the seller, storage → the battery). */
+  sellerOf: (plant: string) => string | undefined;
   zone: string;
   plantZone: (plant: string) => string | undefined;
   from: string;
@@ -57,9 +58,9 @@ export function supplyView(p: {
   const hi = parseHour(p.to).getTime();
   const byHour = new Map<string, SupplyItem[]>();
   for (const n of p.nfts) {
-    if (n.deleted || n.owner !== p.seller) continue;
+    if (n.deleted) continue;
     const md = parseMetadata(n.metadata);
-    if (!md || p.plantZone(md.plant) !== p.zone) continue;
+    if (!md || p.plantZone(md.plant) !== p.zone || !n.owner || n.owner !== p.sellerOf(md.plant)) continue;
     const t = parseHour(md.hour).getTime();
     if (t < lo || t > hi || parseHour(addHours(md.hour, 1)).getTime() > p.now.getTime()) continue;
     const o = (bySerial.get(n.serial) ?? [])

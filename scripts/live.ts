@@ -12,6 +12,7 @@ import { processHours, setDishonest } from "../apps/seller/src/issuing.ts";
 import { handleAccepts, postFakeOffer, postOffers, settleSold } from "../apps/seller/src/market.ts";
 import { flushEns, updateLastReadings } from "../apps/seller/src/ens.ts";
 import { Buyer } from "../apps/buyer/src/agent.ts";
+import { Battery } from "../apps/battery/src/agent.ts";
 import { takeLock } from "./lock.ts";
 
 const dishonest = process.argv.includes("--dishonest");
@@ -19,9 +20,19 @@ setDishonest(dishonest);
 takeLock(`live${dishonest ? " --dishonest" : ""}`);
 
 const st = loadState();
-const parties = { seller: st.accounts.seller!, buyer: st.accounts.buyer! };
+const parties = { seller: st.accounts.seller!, buyer: st.accounts.buyer!, battery: st.accounts.battery };
+const withBattery = process.argv.includes("--battery");
+const budgetArg = process.argv.indexOf("--budget");
+const budgetNGN = budgetArg >= 0 ? Number(process.argv[budgetArg + 1]) : cfg.dailyBudgetNGN;
+if (!(budgetNGN > 0)) {
+  console.error("--budget <NGN> must be a positive number");
+  process.exit(1);
+}
+console.log(`RUN BUDGET: ₦${budgetNGN}${budgetNGN === cfg.dailyBudgetNGN ? " (default)" : ` (default ₦${cfg.dailyBudgetNGN})`}; battery ${withBattery ? "ON" : "off"}`);
 const sellerReader = new MarketReader(parties);
-const buyer = new Buyer(new MarketReader(parties));
+const buyer = new Buyer(new MarketReader(parties), console.log, { budgetNGN });
+const battery = withBattery ? new Battery(new MarketReader(parties)) : null;
+const batteryReader = new MarketReader(parties);
 const RUN_AT_MINUTE = 10; // data for the hour is in by then (Deye frames, Open-Meteo, mirror)
 const log = (s: string) => console.log(`${new Date().toISOString().slice(11, 19)}Z ${s}`);
 
@@ -41,6 +52,7 @@ setInterval(async () => {
   sellerBusy = true;
   try {
     await handleAccepts(sellerReader);
+    if (battery) await handleAccepts(batteryReader, log, "battery");
   } catch (e) {
     log(`seller loop: ${(e as Error).message}`);
   } finally {
@@ -55,6 +67,7 @@ async function ensureDay(day: string) {
   if (started.has(day)) return;
   log(`start of Lagos day ${day}`);
   await buyer.startDay(day, lagosDayHours(day));
+  await battery?.startDay(day, lagosDayHours(day));
   started.add(day);
 }
 
@@ -68,8 +81,11 @@ async function runHour(h: string) {
   updateLastReadings(h);
   await postOffers([h], dayHours);
   if (dishonest && !fakes.has(day) && (await postFakeOffer(h))) fakes.add(day);
+  await battery?.dischargeStep(day, dayHours, h);
   await buyer.step(day, dayHours, h);
+  await battery?.chargeStep(day, h);
   await settleSold();
+  if (battery) await settleSold(log, "battery");
   if (h === dayHours[23]) {
     await flushEns();
     log(`end of Lagos day ${day}`);

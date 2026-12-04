@@ -26,6 +26,8 @@ function deps(over: Partial<VerifyDeps> = {}): VerifyDeps {
     nft: async () => ({ owner: SELLER, deleted: false, metadata: `solar-sim:${hour}:100.000kWh:12.0` }),
     reading: async () => ({ reading: reading(), consensusAt: new Date("2026-12-03T11:05:00Z") }),
     weather: async () => ({ ghi: 725, wind80: 5 }),
+    issuerEvent: async () => null,
+    issuerAccount: "0.0.642",
     ...over,
   };
 }
@@ -83,4 +85,29 @@ describe("baseline (M3 rule)", () => {
   it("buys the single cheapest certificate; a tiny one doesn't cover a 100 kWh hour", () =>
     expect(baseline([100, 100], [[c(0.2, 600n), c(100, 300_000n)], [c(100, 300_000n)]], 10_000_000n, 1_000_000n).clean).toBe(1));
   it("stops at budget", () => expect(baseline([100, 100], [[c(100, 300_000n)], [c(100, 300_000n)]], 400_000n, 1_000_000n).clean).toBe(1));
+});
+
+describe("storage certificates: provenance back to burned charge certificates", () => {
+  const sOffer = (over: Partial<Offer> = {}) => offer({ offerId: "battery-sim:2026-12-03T17Z:300:r1", plant: "battery-sim", hour: "2026-12-03T17Z", serial: 300, kWh: "100.000", rule: "storage", ...over });
+  const batteryEns = async (): Promise<AgentRecord> => ({ ...ens("battery"), text: { "grid-zone": "NG-LAGOS", tech: "storage", "capacity-kwh": "600", "max-kw": "300", efficiency: "0.88" }, hederaAccount: { network: "hedera:testnet", id: "0.0.700" } });
+  const ev = (over: Record<string, unknown> = {}) => ({ payer: "0.0.642", type: "storage.discharge", data: { plant: "battery-sim", hour: "2026-12-03T17Z", kWh: "264.000", sources: [{ kWh: "264.000", burnedSerials: [50, 51, 52], chargedFrom: ["2026-12-03T10Z"] }], ...over } });
+  const sdeps = (over: Partial<VerifyDeps> = {}) => deps({
+    agent: batteryEns,
+    nft: async (sn) => (sn === 300 ? { owner: "0.0.700", deleted: false, metadata: "battery-sim:2026-12-03T17Z:100.000kWh:88.0" } : { owner: null, deleted: true, metadata: "x" }),
+    issuerEvent: async () => ev(),
+    ...over,
+  });
+  it("passes when the discharge record matches and every source is burned and earlier", async () =>
+    expect(await verifyOffer(sOffer(), "0.0.700", "NG-LAGOS", sdeps())).toEqual({ ok: true, meterSeq: 88 }));
+  it.each([
+    ["no discharge record", { issuerEvent: async () => null }, /no issuer storage.discharge/],
+    ["record not posted by the issuer", { issuerEvent: async () => ({ ...ev(), payer: "0.0.999" }) }, /no issuer storage.discharge/],
+    ["record for another hour", { issuerEvent: async () => ev({ hour: "2026-12-03T18Z" }) }, /another plant or hour/],
+    ["discharge above max kW", { issuerEvent: async () => ev({ kWh: "400.000" }) }, /above the battery/],
+    ["a charge source not burned", { nft: async (sn: number) => (sn === 300 ? { owner: "0.0.700", deleted: false, metadata: "battery-sim:2026-12-03T17Z:100.000kWh:88.0" } : { owner: "0.0.700", deleted: false, metadata: "x" }) }, /not burned/],
+    ["charged in the same or a later hour", { issuerEvent: async () => ev({ sources: [{ kWh: "264.000", burnedSerials: [50], chargedFrom: ["2026-12-03T17Z"] }] }) }, /earlier hour/],
+  ])("rejects: %s", async (_n, over, re) => {
+    const v = await verifyOffer(sOffer(), "0.0.700", "NG-LAGOS", sdeps(over as Partial<VerifyDeps>));
+    expect(!v.ok && v.reasons.join("; ")).toMatch(re);
+  });
 });

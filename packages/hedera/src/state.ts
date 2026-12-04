@@ -3,8 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { ROOT, cfg } from "./config.ts";
 
-export type AgentRole = "issuer" | "seller" | "buyer" | "treasury" | "facilitator"; // facilitator = our x402 fee payer
-export type AuditOwner = "issuer" | "seller" | "buyer";
+export type AgentRole = "issuer" | "seller" | "buyer" | "treasury" | "facilitator" | "battery"; // facilitator = our x402 fee payer
+export type AuditOwner = "issuer" | "seller" | "buyer" | "battery";
 
 export interface State {
   accounts: Partial<Record<AgentRole | "vault", string>>;
@@ -14,6 +14,7 @@ export interface State {
   associated: Record<string, string[]>;
   treasurySeedTx?: string;
   sellerSeedTx?: string;
+  batterySeedTx?: string;
 }
 
 export interface LedgerEntry {

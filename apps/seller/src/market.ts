@@ -21,7 +21,7 @@ import {
   loadState,
   sellerCosign,
   toUnits,
-  verifyScheduledSale,
+  verifyMyScheduledLegs,
 } from "@cleanhour/hedera";
 import { MarketReader, marketTopic, offerId, postMarket, priceOffer, type Accept, type Offer } from "@cleanhour/market";
 import { loadBook } from "./book.ts";
@@ -33,12 +33,14 @@ export interface MarketBook {
   handled: Record<string, string>; // accept seq -> outcome
 }
 
-const file = path.join(ROOT, "state", `${cfg.network}-seller-market.json`);
-export const loadMarketBook = (): MarketBook =>
-  fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { offers: {}, sales: {}, handled: {} };
-function saveMarketBook(b: MarketBook) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${JSON.stringify(b, null, 2)}\n`);
+/** Who sells on the market: the seller (generation plants) or the battery (storage). Each has its own book. */
+export type Side = "seller" | "battery";
+const fileOf = (side: Side) => path.join(ROOT, "state", `${cfg.network}-${side}-market.json`);
+export const loadMarketBook = (side: Side = "seller"): MarketBook =>
+  fs.existsSync(fileOf(side)) ? JSON.parse(fs.readFileSync(fileOf(side), "utf8")) : { offers: {}, sales: {}, handled: {} };
+export function saveMarketBook(b: MarketBook, side: Side = "seller") {
+  fs.mkdirSync(path.dirname(fileOf(side)), { recursive: true });
+  fs.writeFileSync(fileOf(side), `${JSON.stringify(b, null, 2)}\n`);
 }
 
 const key = (plant: string, hour: string) => `${plant}:${hour}`;
@@ -154,81 +156,81 @@ export async function postFakeOffer(nightHour: string, log = console.log): Promi
   return fake.offerId;
 }
 
-async function decline(mb: MarketBook, bundle: string, reason: string, log: (s: string) => void) {
-  const seller = party("seller");
-  await postMarket(seller, { v: 1, type: "decline", bundle, reason });
+async function decline(mb: MarketBook, bundle: string, reason: string, log: (s: string) => void, side: Side) {
+  await postMarket(party(side), { v: 1, type: "decline", bundle, reason });
   mb.sales[bundle] = { ...(mb.sales[bundle] ?? {}), status: "declined", reason };
-  log(`    seller declines ${bundle}: ${reason}`);
+  log(`    ${side} declines ${bundle}: ${reason}`);
   return `declined: ${reason}`;
 }
 
-async function handleAccept(mb: MarketBook, a: Accept, log: (s: string) => void): Promise<string> {
-  const seller = party("seller");
+async function handleAccept(mb: MarketBook, a: Accept, log: (s: string) => void, side: Side): Promise<string> {
+  const me = party(side);
   const prior = mb.sales[a.bundle];
-  if (prior?.status === "sold" || prior?.status === "cosigned") return "ignored: already sold";
+  if (prior?.status === "sold" || prior?.status === "cosigned") return "ignored: already handled";
+  const mine = a.offerIds.filter((id) => Object.values(mb.offers).some((o) => o.offerId === id));
+  if (!mine.length) return "ignored: none of my offers";
+  // A spot sale is one seller's transfer; a mixed bundle can only be a schedule (each seller co-signs its own legs).
+  if (a.mode === "spot" && mine.length !== a.offerIds.length) return decline(mb, a.bundle, "a spot bundle must come from one seller", log, side);
   const serials: number[] = [];
   let price = 0n;
-  for (const id of a.offerIds) {
-    const entry = Object.entries(mb.offers).find(([, o]) => o.offerId === id);
-    if (!entry) return decline(mb, a.bundle, `unknown offer ${id}`, log);
-    const [serialStr, o] = entry;
-    if (Date.parse(o.expiry) <= Date.now()) return decline(mb, a.bundle, `offer ${id} expired`, log);
-    if (mb.sold?.[id]) return decline(mb, a.bundle, `offer ${id} already sold`, log);
+  for (const id of mine) {
+    const [serialStr, o] = Object.entries(mb.offers).find(([, x]) => x.offerId === id)!;
+    if (Date.parse(o.expiry) <= Date.now()) return decline(mb, a.bundle, `offer ${id} expired`, log, side);
+    if (mb.sold?.[id]) return decline(mb, a.bundle, `offer ${id} already sold`, log, side);
     const n = await mirror.nft(collection(), Number(serialStr));
-    if (n?.owner !== seller.id.toString() || n.deleted) return decline(mb, a.bundle, `certificate ${serialStr} no longer held`, log);
+    if (n?.owner !== me.id.toString() || n.deleted) return decline(mb, a.bundle, `certificate ${serialStr} no longer held`, log, side);
     serials.push(Number(serialStr));
     price += BigInt(o.priceUnits);
   }
-  const terms = { serials, seller: seller.id.toString(), buyer: a.buyer, priceUnits: price, ref: a.bundle };
 
   if (a.mode === "spot") {
     if (prior?.status === "signed" && prior.validUntil && Date.parse(prior.validUntil) > Date.now()) return "ignored: signed bytes still valid";
-    // Bytes are frozen for one node and valid 120 s; the buyer's leg still needs the buyer's signature.
-    const bytes = await offerSale({ ...terms, payer: a.payer });
+    // Bytes are frozen for one node and valid 120 s; the buyer's legs still need the buyer's signature.
+    const bytes = await offerSale({ serials, seller: me.id.toString(), buyer: a.buyer, payer: a.payer, priceUnits: price, ref: a.bundle }, me);
     const tx = Transaction.fromBytes(bytes);
     const validUntil = new Date(tx.transactionId!.validStart!.toDate().getTime() + market.saleValidSeconds * 1000).toISOString();
-    await postMarket(seller, { v: 1, type: "sale", bundle: a.bundle, bytes: Buffer.from(bytes).toString("base64"), validUntil });
-    mb.sales[a.bundle] = { status: "signed", validUntil, offerIds: a.offerIds };
-    log(`    seller signed sale ${a.bundle}: ${serials.length} cert(s), ${fromUnits(price)} USD, valid until ${validUntil.slice(11, 19)}Z`);
+    await postMarket(me, { v: 1, type: "sale", bundle: a.bundle, bytes: Buffer.from(bytes).toString("base64"), validUntil });
+    mb.sales[a.bundle] = { status: "signed", validUntil, offerIds: mine };
+    log(`    ${side} signed sale ${a.bundle}: ${serials.length} cert(s), ${fromUnits(price)} USD, valid until ${validUntil.slice(11, 19)}Z`);
     return "signed";
   }
 
   try {
-    await verifyScheduledSale(a.scheduleId!, terms);
+    await verifyMyScheduledLegs(a.scheduleId!, a.bundle, { seller: me.id.toString(), serials, priceUnits: price }, a.buyer, me);
   } catch (e) {
-    if (e instanceof OfferMismatch) return decline(mb, a.bundle, e.message, log);
+    if (e instanceof OfferMismatch) return decline(mb, a.bundle, e.message, log, side);
     throw e;
   }
-  const tx = (await sellerCosign(a.scheduleId!)) ?? "already signed";
-  await postMarket(seller, { v: 1, type: "cosigned", bundle: a.bundle, scheduleId: a.scheduleId!, tx });
-  mb.sales[a.bundle] = { status: "cosigned", scheduleId: a.scheduleId, offerIds: a.offerIds };
-  log(`    seller verified and co-signed schedule ${a.scheduleId} for ${a.bundle}: ${serials.length} cert(s), ${fromUnits(price)} USD`);
+  const tx = (await sellerCosign(a.scheduleId!, me)) ?? "already signed";
+  await postMarket(me, { v: 1, type: "cosigned", bundle: a.bundle, scheduleId: a.scheduleId!, tx });
+  mb.sales[a.bundle] = { status: "cosigned", scheduleId: a.scheduleId, offerIds: mine };
+  log(`    ${side} verified its legs and co-signed schedule ${a.scheduleId} for ${a.bundle}: ${serials.length} cert(s), ${fromUnits(price)} USD`);
   return "cosigned";
 }
 
-/** Handle every accept on the market topic not handled yet. Idempotent: outcomes are keyed by message seq. */
-export async function handleAccepts(reader: MarketReader, log = console.log): Promise<number> {
+/** Handle every accept on the market topic not handled yet (never our own). Idempotent: keyed by message seq. */
+export async function handleAccepts(reader: MarketReader, log = console.log, side: Side = "seller"): Promise<number> {
   await reader.poll();
-  const mb = loadMarketBook();
+  const mb = loadMarketBook(side);
   let n = 0;
   for (const r of reader.all) {
-    if (r.msg.type !== "accept" || mb.handled[r.seq]) continue;
+    if (r.msg.type !== "accept" || r.from === side || mb.handled[r.seq]) continue;
     try {
-      mb.handled[r.seq] = await handleAccept(mb, r.msg, log);
+      mb.handled[r.seq] = await handleAccept(mb, r.msg, log, side);
     } catch (e) {
       mb.handled[r.seq] = `error: ${(e as Error).message}`;
-      log(`    seller could not handle accept ${r.msg.bundle}: ${(e as Error).message}`);
+      log(`    ${side} could not handle accept ${r.msg.bundle}: ${(e as Error).message}`);
     }
-    saveMarketBook(mb);
+    saveMarketBook(mb, side);
     n++;
   }
   return n;
 }
 
 /** Mark offers whose certificate left the seller (spot sale settled, or a schedule executed). */
-export async function settleSold(log = console.log) {
-  const seller = party("seller");
-  const mb = loadMarketBook();
+export async function settleSold(log = console.log, side: Side = "seller") {
+  const seller = party(side);
+  const mb = loadMarketBook(side);
   mb.sold ??= {};
   const pending = Object.values(mb.sales).filter((x) => x.status === "signed" || x.status === "cosigned").flatMap((x) => x.offerIds ?? []);
   for (const id of pending) {
@@ -238,9 +240,9 @@ export async function settleSold(log = console.log) {
     const n = await mirror.nft(collection(), Number(entry[0]));
     if (n && n.owner !== seller.id.toString()) {
       mb.sold[id] = n.owner ?? "burned";
-      await audit(loadState().topics.audit.seller!, seller, "seller", "sold", `sold:${id}`, { offerId: id, serial: Number(entry[0]), to: n.owner, price: fromUnits(BigInt(entry[1].priceUnits)) });
+      await audit(loadState().topics.audit[side]!, seller, side, "sold", `sold:${id}`, { offerId: id, serial: Number(entry[0]), to: n.owner, price: fromUnits(BigInt(entry[1].priceUnits)) });
       log(`    sold ${id} to ${n.owner}`);
     }
   }
-  saveMarketBook(mb);
+  saveMarketBook(mb, side);
 }

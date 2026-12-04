@@ -29,8 +29,10 @@ export const ABI = { ETHRegistrar, ETHRegistry, MockUSDC, Resolver, UserRegistry
 
 /** Name choice: the first free one is registered once and kept in state. */
 export const NAME_CANDIDATES = ["cleanhour", "cleanhour-market"];
-export const SUBNAMES = ["issuer", "dc-lagos", "roof-lagos", "solar-sim", "wind-sim"] as const;
+export const SUBNAMES = ["issuer", "dc-lagos", "roof-lagos", "solar-sim", "wind-sim", "battery"] as const;
 export type Subname = (typeof SUBNAMES)[number];
+/** Plant id → ENS subname (the storage plant `battery-sim` is the agent `battery`). */
+export const ensSubname = (plant: string) => (plant === "battery-sim" ? "battery" : plant);
 
 // Registry roles (RESULTS.md check 6) and resolver roles (PermissionedResolverLib).
 export const REG = { REGISTRAR: 1n, SET_PARENT: 1n << 8n, UNREGISTER: 1n << 12n, RENEW: 1n << 16n, SET_SUBREGISTRY: 1n << 20n, SET_RESOLVER: 1n << 24n, UPGRADE: 1n << 124n };

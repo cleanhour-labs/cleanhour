@@ -1,7 +1,7 @@
 // The buyer checks every offer ITSELF (on top of the issuer): ENS identity, the certificate on-chain, the reading
 // on the meter topic named in ENS, physics with its own weather, and ownership. Offer text (incl. any note) is data.
 import path from "node:path";
-import { ROOT, collection, getReadingAt, hourEnd, mirror, parseMetadata, physics, type Reading } from "@cleanhour/hedera";
+import { ROOT, collection, getReadingAt, hourEnd, loadState, mirror, parseMetadata, physics, type Reading } from "@cleanhour/hedera";
 import { checkReading, weather } from "@cleanhour/energy";
 import type { AgentRecord } from "@cleanhour/ens";
 import type { Offer } from "@cleanhour/market";
@@ -11,6 +11,9 @@ export interface VerifyDeps {
   nft(serial: number): Promise<{ owner: string | null; deleted: boolean; metadata: string } | null>;
   reading(topic: string, seq: number): Promise<{ reading: Reading; consensusAt: Date } | null>;
   weather(lat: number, lon: number, hour: string): Promise<{ ghi: number; wind80: number }>;
+  /** An issuer audit event by sequence number (storage provenance): who paid for it, and its parsed body. */
+  issuerEvent(seq: number): Promise<{ payer: string; type: string; data: Record<string, unknown> } | null>;
+  issuerAccount: string;
 }
 
 export type Verdict = { ok: true; meterSeq: number } | { ok: false; reasons: string[] };
@@ -34,6 +37,30 @@ export async function verifyOffer(o: Offer, seller: string, zone: string, d: Ver
   else if (n.owner !== seller) reasons.push(`certificate ${o.serial} is held by ${n.owner}, not the seller`);
   if (md.plant !== o.plant || md.hour !== o.hour) reasons.push(`certificate #${o.serial} is ${md.plant} ${md.hour}, not ${o.plant} ${o.hour}`);
   if (md.kWh !== o.kWh) reasons.push(`certificate #${o.serial} is ${md.kWh} kWh, offer says ${o.kWh}`);
+
+  if (ens.text.tech === "storage") {
+    // Storage: no weather. The certificate's meterSeq is the issuer's storage.discharge event, which must match it
+    // and list charge sources that are burned and were charged in earlier hours.
+    const ev = await d.issuerEvent(md.seq);
+    if (!ev || ev.payer !== d.issuerAccount || ev.type !== "storage.discharge") reasons.push(`no issuer storage.discharge record at seq ${md.seq}`);
+    else {
+      const e = ev.data as { plant?: string; hour?: string; kWh?: string; sources?: { kWh?: string; burnedSerials?: number[]; chargedFrom?: string[] }[] };
+      if (e.plant !== o.plant || e.hour !== o.hour) reasons.push("discharge record names another plant or hour");
+      if (!(Number(o.kWh) <= Number(e.kWh) + 1e-9)) reasons.push(`certificate kWh ${o.kWh} above the discharge ${e.kWh}`);
+      const maxKw = Number(ens.text["max-kw"]);
+      if (!(Number(e.kWh) <= maxKw + 1e-9)) reasons.push(`discharge ${e.kWh} kWh above the battery's ${ens.text["max-kw"] ?? "?"} kW`);
+      const src = e.sources ?? [];
+      if (!src.length) reasons.push("discharge record lists no charge sources");
+      for (const s of src) {
+        if ((s.chargedFrom ?? []).some((h) => h >= o.hour)) reasons.push("a charge source is not from an earlier hour");
+        for (const sn of s.burnedSerials ?? []) {
+          const c = await d.nft(sn);
+          if (!c?.deleted) reasons.push(`charge certificate ${sn} is not burned`);
+        }
+      }
+    }
+    return reasons.length ? { ok: false, reasons } : { ok: true, meterSeq: md.seq };
+  }
 
   // Physics on the OFFER's claim, with the buyer's own weather at the ENS location (catches night solar even
   // when the serial points elsewhere).
@@ -68,4 +95,15 @@ export const liveDeps = (agent: VerifyDeps["agent"]): VerifyDeps => ({
   nft: (serial) => mirror.nft(collection(), serial),
   reading: (topic, seq) => getReadingAt(topic, seq),
   weather: async (lat, lon, hour) => (await weather(lat, lon, [hour], { cacheDir })).get(hour)!,
+  issuerAccount: loadState().accounts.issuer!,
+  issuerEvent: async (seq) => {
+    const m = await mirror.get<{ message: string; payer_account_id: string }>(`/topics/${loadState().topics.audit.issuer}/messages/${seq}`);
+    if (!m) return null;
+    try {
+      const e = JSON.parse(mirror.b64(m.message).toString("utf8")) as { type?: string; data?: Record<string, unknown> };
+      return { payer: m.payer_account_id, type: String(e.type), data: e.data ?? {} };
+    } catch {
+      return null;
+    }
+  },
 });

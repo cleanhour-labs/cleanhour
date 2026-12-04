@@ -137,3 +137,16 @@ Steps that need several parties stay on the Hedera SDK, because the kit has no t
 ## Live mode
 
 `pnpm live --dishonest` runs the whole market in real time: at :10 past each hour, the hour that just ended goes through the same steps as a replay step, and at the Lagos day boundary the buyer closes the day and plans the next. It catches up a missed hour on restart, and one lock keeps a live process and a replay from running at once.
+
+## Storage (battery-sim)
+
+A battery shifts clean energy in time **without reselling certificates**. Under hourly matching a noon certificate can only ever cover noon, so:
+
+1. **Charge (midday):** the battery buys certificates, grants the issuer an NFT allowance for exactly those serials (a Hedera Agent Kit tool, audited), and calls `POST /storage/charge`. In one flow the issuer takes them, **burns** them ("charged into storage") and credits the battery's state of charge with kWh × 0.88. If the charge is refused, nothing moves.
+2. **Discharge (from 18:00 Lagos):** the battery calls `POST /storage/discharge`. The issuer checks its own ledger (energy stored from earlier hours, 300 kW per hour, one discharge per hour), posts a `storage.discharge` record listing the burned certificates it draws on, and mints storage certificates (`battery-sim:<hour>:…`).
+3. **Sale:** the battery prices them at base × 1.6. Each offer logs the break-even (× 1.14, the 12 % storage loss) and the margin. The buyer checks a storage certificate back to that discharge record: posted by the issuer, matching hour and kWh, every source burned and charged in an earlier hour.
+
+The issuer's ledger is the only state of charge anyone trusts. An hour's cover can mix wind and storage: then one scheduled transfer carries both sellers' certificates, and each seller co-signs only after checking its own legs.
+
+`pnpm replay <day> --battery --budget 17000` runs a day with the battery (the budget used is printed first). At the end of the day the buyer reports the same day with and without the battery and names the hours storage covered.
+

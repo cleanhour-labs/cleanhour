@@ -32,6 +32,7 @@
     "@cleanhour/hedera": "workspace:*",
     "@cleanhour/paid": "workspace:*",
     "@cleanhour/market": "workspace:*",
-    "@cleanhour/ens": "workspace:*"
+    "@cleanhour/ens": "workspace:*",
+    "@cleanhour/battery": "workspace:*"
   }
 }
