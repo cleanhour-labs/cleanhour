@@ -9,7 +9,7 @@ try {
   const ids = process.argv.slice(2).filter((x) => /^\d+$/.test(x));
   const todo = (gov.pending ?? []).filter((p) => !ids.length || ids.includes(p.txId));
   if (!todo.length) log("nothing held");
-  const ens = loadEns();
+  const ens = loadEns("main");
   for (const p of todo) {
     log(`held tx ${p.txId}: ${p.sub} ${p.keys.join(", ")} (requested ${p.at})`);
     const hash = await approveHeld(gov, p.txId, log);

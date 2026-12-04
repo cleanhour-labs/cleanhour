@@ -5,7 +5,7 @@ import path from "node:path";
 import { createPublicClient, createWalletClient, http, type Chain, type Hex, type PrivateKeyAccount, type PublicClient, type Transport, type WalletClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
-import { ROOT } from "@cleanhour/hedera";
+import { ROOT, cfg } from "@cleanhour/hedera";
 import ETHRegistrar from "./abi/ETHRegistrar.json" with { type: "json" };
 import ETHRegistry from "./abi/ETHRegistry.json" with { type: "json" };
 import MockUSDC from "./abi/MockUSDC.json" with { type: "json" };
@@ -61,21 +61,39 @@ export function owner(): PrivateKeyAccount {
 }
 
 // ---- local state: public addresses and tx hashes only ----
+// Two name sets on Sepolia, one per Hedera network, so nothing ever switches:
+//   main: <agent>.cleanhour.eth       -> Hedera mainnet (real USDC), governed by the Bloxchain Accounts
+//   test: <agent>.test.cleanhour.eth  -> Hedera testnet (free to try)
+export type Tree = "main" | "test";
+export const treeFor = (network: string): Tree => (network === "mainnet" ? "main" : "test");
+export const TEST_LABEL = "test";
 export interface EnsState {
+  tree?: Tree;
+  prefix?: string; // "test" for the test tree: names are <agent>.test.<label>.eth
+  parentRegistry?: string; // test tree: the main name's UserRegistry, which holds "test"
   label?: string;
   userRegistry?: string;
   registered?: string; // tx
   parentSet?: string; // tx
   subnames: Partial<Record<Subname, { tokenId?: string; resolver?: string; resolverSet?: string }>>;
 }
-const stateFile = path.join(ROOT, "state", "ens-sepolia.json");
-export const loadEns = (): EnsState => (fs.existsSync(stateFile) ? JSON.parse(fs.readFileSync(stateFile, "utf8")) : { subnames: {} });
+const stateFile = (tree: Tree) => path.join(ROOT, "state", tree === "main" ? "ens-sepolia.json" : "ens-sepolia-test.json");
+/** The name set for `tree` (default: the one for the current NETWORK). */
+export function loadEns(tree: Tree = treeFor(cfg.network)): EnsState {
+  const f = stateFile(tree);
+  const st: EnsState = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : { subnames: {} };
+  st.tree = tree;
+  if (tree === "test") st.prefix = TEST_LABEL;
+  return st;
+}
 export function saveEns(s: EnsState) {
-  fs.mkdirSync(path.dirname(stateFile), { recursive: true });
-  fs.writeFileSync(stateFile, `${JSON.stringify(s, null, 2)}\n`);
+  const f = stateFile(s.tree ?? treeFor(cfg.network));
+  fs.mkdirSync(path.dirname(f), { recursive: true });
+  fs.writeFileSync(f, `${JSON.stringify(s, null, 2)}\n`);
 }
 export const fullName = (s: EnsState, sub?: string) => {
   if (!s.label) throw new Error("no ENS name registered yet (run pnpm ens:setup)");
-  return sub ? `${sub}.${s.label}.eth` : `${s.label}.eth`;
+  const root = `${s.prefix ? `${s.prefix}.` : ""}${s.label}.eth`;
+  return sub ? `${sub}.${root}` : root;
 };
 export const etherscanTx = (h: string) => `${ENS.explorer}/tx/${h}`;

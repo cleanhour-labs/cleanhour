@@ -127,7 +127,14 @@ The LLM (opencheap over x402 on Base) only explains decisions already made in co
 
 ## Agent identities on ENS (Sepolia)
 
-Every agent is an ENSv2 name under `cleanhour.eth` on Sepolia: `issuer`, `dc-lagos` (the buyer), `roof-lagos`, `solar-sim` and `wind-sim`. Each name has **its own PermissionedResolver**: ENSv2 scopes a record-setter role by record key, not by name, so a shared resolver would let one plant's key rewrite another plant's records.
+Every agent is an ENSv2 name on Sepolia: `issuer`, `dc-lagos` (the buyer), `roof-lagos`, `solar-sim`, `wind-sim` and `battery`. There are **two sets, one per Hedera network**, so nothing ever switches:
+
+| Names | Point at | Who may change them |
+|---|---|---|
+| `<agent>.cleanhour.eth` | **Hedera mainnet** (real USDC) | the governed Bloxchain Accounts (below) |
+| `<agent>.test.cleanhour.eth` | **Hedera testnet** (free to try) | the name owner, `pnpm ens:setup` |
+
+`NETWORK` picks the set: testnet runs read `*.test.cleanhour.eth`, mainnet runs read the plain names. Each name has **its own PermissionedResolver**: ENSv2 scopes a record-setter role by record key, not by name, so a shared resolver would let one plant's key rewrite another plant's records.
 
 | Record | What it holds |
 |---|---|
@@ -143,7 +150,7 @@ Every agent is an ENSv2 name under `cleanhour.eth` on Sepolia: `issuer`, `dc-lag
 **Delegation:** each plant has a Sepolia-only meter key that may write `meter-topic` and `last-reading` on its own name, and nothing else (`grantSetterRoles`; `grantRoles` always reverts). The seller service updates `last-reading` after each reading. `pnpm ens:isolation` proves on-chain that the roof key can't write the roof's other records or any record of another plant.
 
 ```
-pnpm ens:setup       # idempotent: name, subnames, resolvers, records, meter-key grants
+pnpm ens:setup       # idempotent; NETWORK=testnet builds *.test.cleanhour.eth: registry, names, resolvers, records, meter-key grants
 pnpm ens:resolve     # fresh process, UniversalResolver only; checks consent proofs and UAIDs
 pnpm ens:isolation   # the permission test
 ```
@@ -171,7 +178,9 @@ Meter keys keep their own per-key grants (`meter-topic`, `last-reading`). Both l
 | ENS grants (one multicall per name, from the name owner) | [issuer](https://sepolia.etherscan.io/tx/0x9184e8af46cb8afcbadd25fa1ed9528e5d5fbc5db3a75996cddd2897fcec4933), [dc-lagos](https://sepolia.etherscan.io/tx/0x7c52a10f9286bbf032a0861f5c19c6eef5939ab29aa2f804f49126be38bcf8cf), [roof-lagos](https://sepolia.etherscan.io/tx/0x5f8eba2df8968690115c5718d2fcd0a71de4fc7611e024fc8262eb111cee3fd0), [solar-sim](https://sepolia.etherscan.io/tx/0x451d5053dcd86bb219e89fa627cfd79f5e9703b33c725456be7a4798450d3c43), [wind-sim](https://sepolia.etherscan.io/tx/0xbc435345af451d29be2ba127944afc3f26c52c94024b93cc79911a16d4cdf957), [battery](https://sepolia.etherscan.io/tx/0x691aafef03fb6f4aa67963b859ee2c7e9189204fae9f09ff304e647993e81104) |
 | Accounts minted | [Routine](https://sepolia.etherscan.io/tx/0x8e78929895c39407fb59fea446e3b6fb3725d2409434762d4bd652d6e93682a8), [Sensitive](https://sepolia.etherscan.io/tx/0x62f6e2f24109a741872ef580a407d28563f07a805d74bd57d21c67f635d73173) |
 
-**Status (4 Dec):** governance is set up and verified; the EOA still holds its direct write roles until they are revoked (next step). After that, records change only through the Accounts.
+These are the **main** names (`<agent>.cleanhour.eth`), which carry the Hedera mainnet agents; the testnet names under `test.cleanhour.eth` stay with the name owner.
+
+**Status (4 Dec):** governance is set up and verified; the EOA still holds its direct write roles until they are revoked (next step). After that, records on the main names change only through the Accounts.
 
 **Break-glass:** the name owner's EOA keeps its **admin** roles on every resolver. It can re-grant itself a write role in an emergency (for example if the Accounts' owner key were lost), so the fleet can't be locked out; that power is deliberate and documented here.
 
@@ -179,7 +188,7 @@ Meter keys keep their own per-key grants (`meter-topic`, `last-reading`). Both l
 pnpm gov:setup                    # idempotent: wallets, two Accounts, guard + roles, ENS grants, read-only verify
 pnpm gov:demo                     # allowed, rejected (on-chain revert), held
 pnpm gov:approve [txId]           # the second wallet approves held requests now
-NETWORK=mainnet pnpm gov:switch   # point the records at Hedera mainnet: routine at once, sensitive held (--dry-run first)
+NETWORK=mainnet pnpm gov:switch   # write the main names' Hedera mainnet records: routine at once, sensitive held (--dry-run first)
 ```
 
 Code: `packages/ens/src/governance.ts`. Spike notes and gas: `FEEDBACK.md`.

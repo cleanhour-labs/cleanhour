@@ -200,7 +200,7 @@ async function rbacBatch(account: Hex, label: string, actions: { actionType: num
 export async function ensureGuard(gov: GovState, kind: Kind, log: Log) {
   const account = gov[kind].address!;
   const { gcOwner, o } = clients(account);
-  const ens = loadEns();
+  const ens = loadEns("main");
   const pol = POLICY[kind];
   const missingFns: (keyof typeof SIG)[] = [];
   for (const fn of pol.fns) {
@@ -277,7 +277,7 @@ export async function routineKeys(sub: Subname, name: string): Promise<string[]>
 }
 
 export async function ensureEnsGrants(gov: GovState, log: Log) {
-  const ens = loadEns();
+  const ens = loadEns("main");
   const me = owner();
   const routine = gov.routine.address!;
   const sensitive = gov.sensitive.address!;
@@ -314,7 +314,7 @@ export async function ensureEnsGrants(gov: GovState, log: Log) {
 
 /** End-to-end check, read-only: each Account may write exactly its class of records on every name. */
 export async function verifyGovernance(gov: GovState, log: Log): Promise<boolean> {
-  const ens = loadEns();
+  const ens = loadEns("main");
   let ok = true;
   const expect = (cond: boolean, msg: string) => {
     if (!cond) ok = false;
@@ -363,7 +363,7 @@ function packCalls(calls: Hex[]): { sel: Hex; params: Hex; op: Hex } {
 /** Routine: owner signs request-and-approve, broadcaster sends; it executes at once. */
 export async function routineWrite(gov: GovState, sub: Subname, calls: Hex[], label: string, log: Log, opts: { expectRevert?: boolean } = {}) {
   const account = gov.routine.address!;
-  const ens = loadEns();
+  const ens = loadEns("main");
   const resolver = ens.subnames[sub]!.resolver! as Hex;
   const { gcOwner, gcB, signer, o, b } = clients(account);
   const { sel, params, op } = packCalls(calls);
@@ -386,7 +386,7 @@ export async function routineWrite(gov: GovState, sub: Subname, calls: Hex[], la
 /** Sensitive: the owner requests; it waits out the 1-day lock unless the approver meta-approves. Returns the ledger txId. */
 export async function sensitiveRequest(gov: GovState, sub: Subname, calls: Hex[], keys: string[], label: string, log: Log) {
   const account = gov.sensitive.address!;
-  const ens = loadEns();
+  const ens = loadEns("main");
   const resolver = ens.subnames[sub]!.resolver! as Hex;
   const { gcOwner, o } = clients(account);
   const { sel, params, op } = packCalls(calls);
@@ -415,4 +415,30 @@ export async function approveHeld(gov: GovState, txId: string, log: Log) {
   gov.pending = (gov.pending ?? []).filter((p) => p.txId !== txId);
   saveGov(gov);
   return r.hash as Hex;
+}
+
+/**
+ * Moving the main names to mainnet: grant the MAINNET meter keys (ensureMeterKeys, NETWORK=mainnet) and revoke the
+ * TESTNET meter keys' per-key grants on the main resolvers, so a testnet key can never write a mainnet plant record.
+ * The EOA does this with its admin roles (kept as break-glass).
+ */
+export async function revokeTestnetMeterKeys(log: Log) {
+  const { meterKeyEnvFor } = await import("./records.ts");
+  const ens = loadEns("main");
+  const me = owner();
+  for (const plant of ["roof-lagos", "solar-sim", "wind-sim"] as const) {
+    const raw = process.env[meterKeyEnvFor("testnet", plant)]?.trim();
+    if (!raw) continue;
+    const key = privateKeyToAccount(hexKey(raw)).address;
+    const resolver = ens.subnames[plant]!.resolver! as Hex;
+    const name = fullName(ens, plant);
+    for (const k of ["meter-topic", "last-reading"]) {
+      const [, resource, roleBitmap] = (await pc.readContract({ address: resolver, abi: ABI.Resolver as Abi, functionName: "decodeSetter", args: [setterBlob(name, k)] })) as [Hex, bigint, bigint];
+      const has = (await pc.readContract({ address: resolver, abi: ABI.Resolver as Abi, functionName: "hasRoles", args: [resource, roleBitmap, key] })) as boolean;
+      if (!has) continue;
+      const { request } = await pc.simulateContract({ account: me, address: resolver, abi: ABI.Resolver as Abi, functionName: "revokeRoles", args: [resource, roleBitmap, key] });
+      const hash = await walletFor(me).writeContract(request);
+      await confirm(`${name}: revoke testnet meter key ${key} on ${k}`, hash, null, log);
+    }
+  }
 }

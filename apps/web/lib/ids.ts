@@ -29,13 +29,15 @@ export function idsFromState(s: unknown): Ids | null {
 
 export type EnsLoader = (root: string) => Promise<{ ids: Ids | null; error?: string }>;
 
-const ENS_ROOT = /^[a-z0-9-]{1,40}\.eth$/;
+const ENS_ROOT = /^([a-z0-9-]{1,40}\.){0,2}[a-z0-9-]{1,40}\.eth$/;
+/** Testnet agents live under test.cleanhour.eth; the plain cleanhour.eth names carry the Hedera mainnet agents. */
+export const TESTNET_ENS_ROOT = "test.cleanhour.eth";
 
 /**
  * Where the ids come from, in order:
  * 1. CLEANHOUR_TESTNET_STATE: the contents of state/testnet.json as one JSON string.
  * 2. CLEANHOUR_STATE_FILE: a path to that file (local runs).
- * 3. ENS: the records under CLEANHOUR_ENS (default cleanhour.eth) on Sepolia. CLEANHOUR_ENS=off turns this off.
+ * 3. ENS: the records under CLEANHOUR_ENS (default test.cleanhour.eth, the testnet agents) on Sepolia. CLEANHOUR_ENS=off turns this off.
  * Returns null ids when none applies, so the interface shows labelled sample data.
  */
 export async function loadIds(env: Record<string, string | undefined> = process.env, fromEns?: EnsLoader): Promise<{ ids: Ids | null; error?: string }> {
@@ -50,7 +52,7 @@ export async function loadIds(env: Record<string, string | undefined> = process.
       return ids ? { ids } : { ids: null, error: "the state file is missing an account, token or topic id" };
     }
     if (env.CLEANHOUR_ENS === "off") return { ids: null };
-    const root = env.CLEANHOUR_ENS || "cleanhour.eth";
+    const root = env.CLEANHOUR_ENS || TESTNET_ENS_ROOT;
     if (!ENS_ROOT.test(root)) return { ids: null, error: `CLEANHOUR_ENS is not an .eth name` };
     const load = fromEns ?? (await import("./ens.ts")).idsFromEns;
     return await load(root);

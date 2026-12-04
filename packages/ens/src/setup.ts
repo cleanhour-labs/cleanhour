@@ -17,7 +17,7 @@ import {
   type Hex,
   type PrivateKeyAccount,
 } from "viem";
-import { ABI, ENS, REG, RES, SUBNAMES, admin, allOf, etherscanTx, fullName, lastReadingGas, loadEns, meterFundETH, owner, publicClient, saveEns, walletFor, type EnsState, type Subname } from "./config.ts";
+import { ABI, ENS, REG, RES, SUBNAMES, TEST_LABEL, admin, allOf, etherscanTx, fullName, lastReadingGas, loadEns, meterFundETH, owner, publicClient, saveEns, walletFor, type EnsState, type Subname } from "./config.ts";
 import { dnsEncode, namehash, proofKey } from "./encode.ts";
 import { desiredRecords, isPlant, meterAccount, PLANT_SUBNAMES, type Desired } from "./records.ts";
 import { cfg } from "@cleanhour/hedera";
@@ -120,6 +120,42 @@ export async function ensureName(st: EnsState, log: Log) {
   log(`name ${label}.eth: owner ok, subregistry ${st.userRegistry}`);
 }
 
+/**
+ * The test branch: test.<label>.eth is a subname of the main name with its own UserRegistry, which holds the
+ * six test agent names. The main name must exist first (it is never re-registered here).
+ */
+export async function ensureTestBranch(st: EnsState, log: Log) {
+  const me = owner();
+  const main = loadEns("main");
+  if (!main.label || !main.userRegistry) throw new Error("the main name must exist first (state/ens-sepolia.json)");
+  st.label = main.label;
+  st.parentRegistry = main.userRegistry;
+  if (!st.userRegistry) {
+    const init = encodeFunctionData({ abi: ABI.UserRegistry as Abi, functionName: "initialize", args: [[{ account: me.address, roleBitmap: allOf(REG) }]] });
+    st.userRegistry = await deployProxy(me, `userregistry:${TEST_LABEL}.${main.label}`, ENS.userRegistryImpl, init, log);
+    saveEns(st);
+  }
+  const expiry = await read<bigint>(ENS.ethRegistry, ABI.ETHRegistry, "findExpiry", [main.label]);
+  const subRoles = REG.SET_RESOLVER | admin(REG.SET_RESOLVER) | REG.SET_SUBREGISTRY | admin(REG.SET_SUBREGISTRY);
+  const holder = await read<string>(main.userRegistry, ABI.UserRegistry, "findOwner", [TEST_LABEL]);
+  if (holder === zeroAddress) {
+    await send(me, `subname ${TEST_LABEL}.${main.label}.eth -> its own registry`, main.userRegistry, ABI.UserRegistry, "register", [TEST_LABEL, me.address, st.userRegistry, zeroAddress, subRoles, expiry], log);
+  } else {
+    const sub = await read<string>(main.userRegistry, ABI.UserRegistry, "getSubregistry", [TEST_LABEL]);
+    if (sub.toLowerCase() !== st.userRegistry.toLowerCase()) {
+      const tokenId = await read<bigint>(main.userRegistry, ABI.UserRegistry, "findTokenId", [TEST_LABEL]);
+      await send(me, `setSubregistry ${TEST_LABEL}`, main.userRegistry, ABI.UserRegistry, "setSubregistry", [tokenId, st.userRegistry], log);
+    }
+  }
+  const [parent] = await read<[string, string]>(st.userRegistry, ABI.UserRegistry, "getParent");
+  if (parent.toLowerCase() !== main.userRegistry.toLowerCase()) {
+    const rc = await send(me, `test registry setParent`, st.userRegistry, ABI.UserRegistry, "setParent", [main.userRegistry, TEST_LABEL], log);
+    st.parentSet = rc.transactionHash;
+  }
+  saveEns(st);
+  log(`name ${fullName(st)}: registry ${st.userRegistry} under ${main.label}.eth`);
+}
+
 export async function ensureSubnames(st: EnsState, log: Log) {
   const me = owner();
   const expiry = await read<bigint>(ENS.ethRegistry, ABI.ETHRegistry, "findExpiry", [st.label!]);
@@ -131,7 +167,7 @@ export async function ensureSubnames(st: EnsState, log: Log) {
     if (holder === zeroAddress) await send(me, `subname ${sub}`, st.userRegistry!, ABI.UserRegistry, "register", [sub, me.address, zeroAddress, zeroAddress, subRoles, expiry], log);
     s.tokenId = (await read<bigint>(st.userRegistry!, ABI.UserRegistry, "findTokenId", [sub])).toString();
     if (!s.resolver) {
-      s.resolver = await deployProxy(me, `resolver:${st.label}:${sub}`, ENS.resolverImpl, resInit, log);
+      s.resolver = await deployProxy(me, `resolver:${st.prefix ? `${st.prefix}.` : ""}${st.label}:${sub}`, ENS.resolverImpl, resInit, log);
       saveEns(st);
     }
     const current = await read<string>(st.userRegistry!, ABI.UserRegistry, "getResolver", [sub]);
@@ -238,8 +274,15 @@ export async function ensureMeterKeys(st: EnsState, log: Log) {
 export async function ownerBalanceCheck(neededGas: bigint, log: Log) {
   const me = owner();
   const [bal, price] = await Promise.all([pc.getBalance({ address: me.address }), pc.getGasPrice()]);
-  const p = price > 1_000_000_000n ? price : 1_000_000_000n;
-  const need = (neededGas * p * 3n) / 2n + parseEther(meterFundETH) * BigInt(PLANT_SUBNAMES.length);
+  const p = price * 2n > 50_000_000n ? price * 2n : 50_000_000n; // twice the live price, floor 0.05 gwei
+  // Only the meter keys below half their float get funded (ensureMeterKeys tops them up to meterFundETH).
+  let meterTopUps = 0n;
+  for (const plant of PLANT_SUBNAMES) {
+    const k = meterAccount(plant, true);
+    const b = await pc.getBalance({ address: k.address });
+    if (b < parseEther(meterFundETH) / 2n) meterTopUps += parseEther(meterFundETH) - b;
+  }
+  const need = (neededGas * p * 3n) / 2n + meterTopUps;
   log(`owner balance ${formatEther(bal)} ETH; worst case needed ~${formatEther(need)} ETH`);
   if (bal < need) throw new Error(`owner short by ${formatEther(need - bal)} Sepolia ETH`);
 }
@@ -269,11 +312,14 @@ export async function writeLastReading(st: EnsState, plant: string, value: { hou
 
 export async function setupAll(log: Log = console.log) {
   const st = loadEns();
-  const built = !!st.label && SUBNAMES.every((n) => st.subnames[n]?.resolver);
+  const built = !!st.label && !!st.userRegistry && SUBNAMES.every((n) => st.subnames[n]?.resolver);
   await ownerBalanceCheck(built ? 4_000_000n : 16_000_000n, log); // a re-run only rewrites records
-  await ensureName(st, log);
+  if (st.tree === "test") await ensureTestBranch(st, log);
+  else await ensureName(st, log);
   await ensureSubnames(st, log);
-  await ensureRecords(st, log);
+  // The main names carry real-money records: they change only through the governed Accounts.
+  if (st.tree === "main") log("records on the main names are governed: NETWORK=mainnet pnpm gov:switch");
+  else await ensureRecords(st, log);
   await ensureMeterKeys(st, log);
   log(`ENS ready: ${SUBNAMES.map((s) => fullName(st, s)).join(", ")} (records follow NETWORK=${cfg.network})`);
   return st;

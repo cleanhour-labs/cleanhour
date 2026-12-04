@@ -39,7 +39,9 @@ Certificates are demo attestations, not accredited registry certificates. Say so
 
 ## 2. Where everything lives (start from ENS)
 
-Start from **`issuer.cleanhour.eth`** on Sepolia (ENSv2). Read text records through the UniversalResolver
+Start from **`issuer.test.cleanhour.eth`** on Sepolia (ENSv2) for Hedera **testnet**. The plain names
+(`issuer.cleanhour.eth`, ...) carry the Hedera **mainnet** agents. Both sets have the same records; the web app
+reads `CLEANHOUR_ENS` (default `test.cleanhour.eth`). Read text records through the UniversalResolver
 `0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe` (viem `getEnsText`, or see `packages/ens/src/resolve.ts`).
 
 | Name | Key records |
@@ -78,11 +80,11 @@ admin"): Routine `0x93cFCBfd6bb895D0Bc2E98ddF5327B77C96C8a47` (descriptive recor
 approved by a second wallet). Meter keys still write `meter-topic` / `last-reading`. For the front end this changes
 nothing: read records the same way. Evidence links are in the README; local state in `state/governance-sepolia.json`.
 
-**Mainnet ids** (Hedera mainnet, set up 4 Dec; ENS still points at testnet until `NETWORK=mainnet pnpm gov:switch`):
+**Mainnet ids** (Hedera mainnet, set up 4 Dec; published on the plain `*.cleanhour.eth` names by `NETWORK=mainnet pnpm gov:switch`):
 issuer `0.0.10976679`, seller `0.0.10976680`, buyer `0.0.10976681`, treasury `0.0.10976682`, facilitator `0.0.10976683`,
 battery `0.0.10976684`, vault `0.0.10976685`; collection `0.0.10976686`; audit topics issuer/seller/buyer/battery
 `0.0.10976687`–`0.0.10976690`; meter topics roof/solar/wind `0.0.10976691`–`0.0.10976693`; market `0.0.10976694`;
-USDC `0.0.456858`. The web app reads the testnet mirror today: point it at the mainnet mirror before the ENS switch.
+USDC `0.0.456858`. A mainnet view of the web app needs `CLEANHOUR_ENS=cleanhour.eth` and the mainnet mirror.
 
 Mirror node: `https://testnet.mirrornode.hedera.com/api/v1` (mainnet: `https://mainnet-public.mirrornode.hedera.com/api/v1`).
 Explorer links: `https://hashscan.io/testnet/{transaction|token|topic|account|schedule}/<id>`.

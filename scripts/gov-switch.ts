@@ -3,7 +3,7 @@
 //   sensitive text (hedera-account, uaid, usd-token) + every data record (payment-preference, ENSIP-28) ->
 //                    Sensitive Account (held 1 day; `pnpm gov:approve` = your second wallet approves now)
 //   meter-topic   -> that plant's meter key (unchanged by governance)
-import { SUBNAMES, classifyText, diffRecords, desiredRecords, fullName, loadEns, loadGov, meterAccount, readData, readText, recordCalls, routineWrite, send, sensitiveRequest, ABI, dnsEncode } from "@cleanhour/ens";
+import { SUBNAMES, ensureMeterKeys, revokeTestnetMeterKeys, classifyText, diffRecords, desiredRecords, fullName, loadEns, loadGov, meterAccount, readData, readText, recordCalls, routineWrite, send, sensitiveRequest, ABI, dnsEncode } from "@cleanhour/ens";
 import { cfg, closeAll } from "@cleanhour/hedera";
 import type { Hex } from "viem";
 
@@ -11,9 +11,15 @@ const log = (s: string) => console.log(s);
 const dry = process.argv.includes("--dry-run");
 try {
   const gov = loadGov();
-  const ens = loadEns();
+  const ens = loadEns("main");
   if (!gov.routine.address || !gov.sensitive.address) throw new Error("run pnpm gov:setup first");
+  if (cfg.network !== "mainnet") throw new Error("the main names carry Hedera mainnet records: run with NETWORK=mainnet (testnet uses *.test names, pnpm ens:setup)");
   log(`${dry ? "DRY RUN: " : ""}governed switch of ${fullName(ens)} records to hedera ${cfg.network}`);
+  if (!dry) {
+    log("meter keys: mainnet keys in, testnet keys out");
+    await ensureMeterKeys(ens, log);
+    await revokeTestnetMeterKeys(log);
+  }
   for (const sub of SUBNAMES) {
     const name = fullName(ens, sub);
     const resolver = ens.subnames[sub]!.resolver!;

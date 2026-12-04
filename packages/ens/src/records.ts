@@ -24,7 +24,8 @@ export function agentEvm(role: AgentRole): PrivateKeyAccount {
 }
 
 /** Sepolia-only key per plant that may write meter-topic and last-reading on that plant's name. */
-export const meterKeyEnv = (plant: string) => `${cfg.network.toUpperCase()}_METER_${plant.toUpperCase().replace(/-/g, "_")}_KEY`;
+export const meterKeyEnvFor = (network: string, plant: string) => `${network.toUpperCase()}_METER_${plant.toUpperCase().replace(/-/g, "_")}_KEY`;
+export const meterKeyEnv = (plant: string) => meterKeyEnvFor(cfg.network, plant);
 export function meterAccount(plant: string, create = false): PrivateKeyAccount {
   const env = meterKeyEnv(plant);
   if (!process.env[env]?.trim()) {

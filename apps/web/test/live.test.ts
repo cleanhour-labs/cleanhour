@@ -137,7 +137,7 @@ test("loadIds: a state env wins, then ENS under CLEANHOUR_ENS, and ENS can be tu
   assert.equal(roots.length, 0);
   assert.equal((await loadIds({}, fromEns)).ids, ids);
   assert.equal((await loadIds({ CLEANHOUR_ENS: "other.eth" }, fromEns)).ids, ids);
-  assert.deepEqual(roots, ["cleanhour.eth", "other.eth"]);
+  assert.deepEqual(roots, ["test.cleanhour.eth", "other.eth"]);
   assert.deepEqual(await loadIds({ CLEANHOUR_ENS: "off" }, fromEns), { ids: null });
   assert.ok((await loadIds({ CLEANHOUR_ENS: "https://evil" }, fromEns)).error);
   const failing = await loadIds({}, async () => {

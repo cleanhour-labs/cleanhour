@@ -10,7 +10,7 @@ const log = (s: string) => console.log(s);
 const ENDPOINT = process.env.WEB_URL ?? "https://cleanhour.kingizie.tech";
 try {
   const gov = loadGov();
-  const ens = loadEns();
+  const ens = loadEns("main");
   if (!gov.routine.address || !gov.sensitive.address) throw new Error("run pnpm gov:setup first");
   const links = (gov.links ??= {});
   const dc = fullName(ens, "dc-lagos");
