@@ -13,11 +13,13 @@ export interface State {
   topics: { meter: Record<string, string>; audit: Partial<Record<AuditOwner, string>> };
   associated: Record<string, string[]>;
   treasurySeedTx?: string;
+  sellerSeedTx?: string;
 }
 
 export interface LedgerEntry {
-  serial: number;
-  status: "minted" | "delivered";
+  serial: number; // -1 while pending
+  status: "pending" | "minted" | "delivered";
+  seq?: number; // meter topic sequence number the certificate is based on
   mintTx?: string;
   deliverTx?: string;
 }

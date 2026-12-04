@@ -10,8 +10,10 @@
     "setup": "tsx scripts/setup.ts",
     "e2e": "tsx scripts/e2e.ts",
     "approve": "tsx scripts/approve.ts",
-    "test": "pnpm --filter @cleanhour/hedera test",
-    "typecheck": "pnpm --filter @cleanhour/hedera exec tsc -p ."
+    "test": "pnpm -r test",
+    "typecheck": "pnpm --filter @cleanhour/hedera exec tsc -p .",
+    "issuer": "tsx apps/issuer/src/main.ts",
+    "seller": "tsx apps/seller/src/main.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

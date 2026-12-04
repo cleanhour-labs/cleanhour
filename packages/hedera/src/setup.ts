@@ -17,6 +17,7 @@ import { cfg, envKey, link } from "./config.ts";
 import { keyFor, operator, party, usdToken, collection } from "./client.ts";
 import { loadState, persistEnv, saveState, type AgentRole, type State } from "./state.ts";
 import { toUnits } from "./money.ts";
+import { get } from "./mirror.ts";
 
 type Log = (msg: string) => void;
 const AGENTS: AgentRole[] = ["issuer", "seller", "buyer", "treasury"];
@@ -149,6 +150,22 @@ export async function setup(log: Log = console.log): Promise<State> {
   }
   for (const plantId of Object.keys(cfg.plants)) await createPlant(plantId, log);
 
+  // Keep agents able to pay fees: top up from the operator (the funder) when below half of the starting HBAR.
+  for (const role of [...AGENTS, "vault" as const]) {
+    const id = st.accounts[role]!;
+    const r = await get<{ balance: { balance: number } }>(`/accounts/${id}`);
+    if (!r) continue;
+    const target = cfg.initialHbar[role];
+    if (r.balance.balance / 1e8 >= target / 2) continue;
+    const resp = await new TransferTransaction()
+      .addHbarTransfer(op.id, new Hbar(-target))
+      .addHbarTransfer(id, new Hbar(target))
+      .setTransactionMemo(`top up ${role} fees`)
+      .execute(op.client);
+    await resp.getReceipt(op.client);
+    log(`topped up ${role} with ${target} HBAR ${link.tx(resp.transactionId.toString())}`);
+  }
+
   st = loadState();
   if (!st.treasurySeedTx) {
     const amount = toUnits(cfg.treasurySeedUSD);
@@ -161,6 +178,19 @@ export async function setup(log: Log = console.log): Promise<State> {
     st.treasurySeedTx = resp.transactionId.toString();
     saveState(st);
     log(`seeded dc-lagos-treasury with ${cfg.treasurySeedUSD} USD ${link.tx(st.treasurySeedTx)}`);
+  }
+  st = loadState();
+  if (!st.sellerSeedTx) {
+    const amount = toUnits(cfg.sellerSeedUSD);
+    const resp = await new TransferTransaction()
+      .addTokenTransfer(usd, op.id, -amount)
+      .addTokenTransfer(usd, a.seller, amount)
+      .setTransactionMemo("seed seller for issuance fees")
+      .execute(op.client);
+    await resp.getReceipt(op.client);
+    st.sellerSeedTx = resp.transactionId.toString();
+    saveState(st);
+    log(`seeded seller with ${cfg.sellerSeedUSD} USD for fees ${link.tx(st.sellerSeedTx)}`);
   }
   return st;
 }

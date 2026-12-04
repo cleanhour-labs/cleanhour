@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { AccountId, TransferTransaction } from "@hiero-ledger/sdk";
 import { configFor } from "../src/config.ts";
-import { fromOpenMeteo, hourLabel, isComplete, lagosRange, parseHour, toOpenMeteo } from "../src/time.ts";
+import { fromOpenMeteo, hourLabel, isComplete, lagosDayHours, lagosRange, parseHour, toOpenMeteo } from "../src/time.ts";
 import { fromUnits, priceUnits, toUnits } from "../src/money.ts";
 import { certificateMetadata, parseMetadata, byteLength } from "../src/certificate.ts";
 import { buildSaleTx, verifyOffer, OfferMismatch, type SaleTerms } from "../src/sale.ts";
@@ -24,6 +24,13 @@ describe("hour convention", () => {
   it("shows Lagos time for UI", () => {
     expect(lagosRange("2026-12-04T12Z")).toBe("13:00-14:00");
     expect(lagosRange("2026-12-04T23Z")).toBe("00:00-01:00");
+  });
+  it("a Lagos day is UTC 23Z of the day before to 22Z", () => {
+    const h = lagosDayHours("2026-12-03");
+    expect(h).toHaveLength(24);
+    expect(h[0]).toBe("2026-12-02T23Z");
+    expect(h[23]).toBe("2026-12-03T22Z");
+    expect(lagosRange(h[0])).toBe("00:00-01:00");
   });
   it("rejects bad labels and knows when an hour is complete", () => {
     for (const bad of ["2026-12-04T12", "2026-12-04T12:00Z", "2026-13-04T12Z", "2026-12-04T24Z"])

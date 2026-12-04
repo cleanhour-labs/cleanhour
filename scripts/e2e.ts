@@ -37,6 +37,8 @@ import {
   type SaleTerms,
 } from "@cleanhour/hedera";
 
+// Test certificates live in a fixed past window so they can never overlap a real (replayed) day.
+const TEST_WINDOW_END = new Date("2026-06-01T00:00:00Z");
 const step = (s: string) => console.log(`\n== ${s}`);
 const ok = (cond: unknown, msg: string) => {
   if (!cond) throw new Error(`FAILED: ${msg}`);
@@ -54,7 +56,7 @@ try {
 
   // 1. mint a roof hour
   step("mint roof-lagos hour");
-  const hour = await nextFreeHour("roof-lagos");
+  const hour = await nextFreeHour("roof-lagos", TEST_WINDOW_END);
   const kWh = "0.207";
   const seq = Number(hour.slice(0, 10).replaceAll("-", "")) * 100 + Number(hour.slice(11, 13)); // deterministic per hour
   const m1 = await mintCertificate("roof-lagos", hour, kWh, seq);
@@ -110,7 +112,7 @@ try {
 
   // 5. large buy through the vault
   step("large buy: sim farm hour, needs the human");
-  const simHour = await nextFreeHour("solar-sim");
+  const simHour = await nextFreeHour("solar-sim", TEST_WINDOW_END);
   const simKwh = formatKwh(cfg.plants["solar-sim"].capacityKw * 0.75);
   const simSeq = Number(simHour.slice(0, 10).replaceAll("-", "")) * 100 + Number(simHour.slice(11, 13));
   const m2 = await mintCertificate("solar-sim", simHour, simKwh, simSeq);

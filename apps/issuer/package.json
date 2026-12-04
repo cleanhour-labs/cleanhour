@@ -1,0 +1,24 @@
+{
+  "name": "@cleanhour/issuer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/main.ts",
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@cleanhour/energy": "workspace:*",
+    "@cleanhour/hedera": "workspace:*",
+    "@x402/core": "^2.33.0",
+    "@x402/express": "^2.33.0",
+    "express": "^5.3.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

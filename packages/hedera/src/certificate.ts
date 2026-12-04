@@ -35,40 +35,69 @@ export function parseMetadata(s: string): { plant: string; hour: string; kWh: st
 export async function ledger(): Promise<Ledger> {
   const l = loadLedger();
   if (l) return l;
-  const issuer = loadState().accounts.issuer;
   const rebuilt: Ledger = {};
-  for (const n of await allNfts(collection())) {
-    const m = parseMetadata(n.metadata);
-    if (m) rebuilt[`${m.plant}:${m.hour}`] = { serial: n.serial, status: n.owner === issuer ? "minted" : "delivered" };
-  }
+  for (const c of await mirrorCertificates()) rebuilt[`${c.plant}:${c.hour}`] = c.entry;
   saveLedger(rebuilt);
   return rebuilt;
+}
+
+async function mirrorCertificates() {
+  const issuer = loadState().accounts.issuer;
+  const out: { plant: string; hour: string; entry: LedgerEntry }[] = [];
+  for (const n of await allNfts(collection())) {
+    const m = parseMetadata(n.metadata);
+    if (m) out.push({ plant: m.plant, hour: m.hour, entry: { serial: n.serial, seq: m.seq, status: n.owner === issuer ? "minted" : "delivered" } });
+  }
+  return out;
+}
+
+export class IssueRefused extends Error {}
+
+/** True if another plant-hour of this plant already used this meter sequence number. */
+export function seqUsed(l: Ledger, plant: string, hour: string, seq: number): boolean {
+  return Object.entries(l).some(([k, e]) => k !== `${plant}:${hour}` && k.startsWith(`${plant}:`) && e.seq === seq);
 }
 
 export interface MintResult extends LedgerEntry {
   duplicate: boolean;
 }
 
-/** Mint one certificate for a completed plant-hour and deliver it to the seller. Same plant-hour twice = original result. */
+/**
+ * Mint one certificate for a completed plant-hour and deliver it to the seller.
+ * Same plant-hour twice = the original result. A `pending` entry (keyed on plant:hour) is written BEFORE
+ * minting; a rerun that finds it checks the mirror for that plant-hour before minting again.
+ */
 export async function mintCertificate(plant: string, hour: string, kWh: string, seq: number, now = new Date()): Promise<MintResult> {
-  if (!cfg.plants[plant]) throw new Error(`unknown plant "${plant}"`);
+  if (!cfg.plants[plant]) throw new IssueRefused(`unknown plant "${plant}"`);
   const metadata = certificateMetadata(plant, hour, kWh, seq);
-  if (!isComplete(hour, now)) throw new Error(`hour ${hour} is not complete yet`);
+  if (!isComplete(hour, now)) throw new IssueRefused(`hour ${hour} is not complete yet`);
 
   const key = `${plant}:${hour}`;
   const l = await ledger();
-  const existing = l[key];
-  if (existing?.status === "delivered") return { ...existing, duplicate: true };
+  let entry: LedgerEntry | undefined = l[key];
+  if (entry?.status === "delivered") return { ...entry, duplicate: true };
+  if (seqUsed(l, plant, hour, seq)) throw new IssueRefused(`meter seq ${seq} already used for another ${plant} hour`);
+
+  if (entry?.status === "pending") {
+    const found = (await mirrorCertificates()).find((c) => c.plant === plant && c.hour === hour);
+    entry = found?.entry;
+    if (entry) {
+      l[key] = entry;
+      saveLedger(l);
+      if (entry.status === "delivered") return { ...entry, duplicate: true };
+    }
+  }
 
   const issuer = party("issuer");
   const seller = party("seller");
   const col = collection();
   const topic = loadState().topics.audit.issuer!;
-  let entry = existing;
   if (!entry) {
+    l[key] = { serial: -1, status: "pending", seq };
+    saveLedger(l);
     const resp = await new TokenMintTransaction().setTokenId(col).setMetadata([new TextEncoder().encode(metadata)]).execute(issuer.client);
     const receipt = await resp.getReceipt(issuer.client);
-    entry = { serial: receipt.serials[0].toNumber(), status: "minted", mintTx: resp.transactionId.toString() };
+    entry = { serial: receipt.serials[0].toNumber(), status: "minted", seq, mintTx: resp.transactionId.toString() };
     l[key] = entry;
     saveLedger(l);
     await audit(topic, issuer, "issuer", "mint", `mint:${key}`, { plant, hour, kWh, seq, serial: entry.serial, tx: entry.mintTx });

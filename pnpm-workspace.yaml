@@ -1,3 +1,11 @@
 packages:
   - "packages/*"
   - "apps/*"
+
+# One Hedera SDK for everything (x402/hedera otherwise pulls its own copy, whose PrivateKey class differs).
+overrides:
+  "@hiero-ledger/sdk": "2.91.0"
+
+allowBuilds:
+  esbuild: true
+  protobufjs: false

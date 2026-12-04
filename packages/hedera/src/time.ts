@@ -64,3 +64,11 @@ export function lagosRange(label: string): string {
 export function lagosDate(label: string): string {
   return new Date(parseHour(label).getTime() + LAGOS_OFFSET_SECONDS * 1000).toISOString().slice(0, 10);
 }
+
+/** The 24 hour labels of a Lagos calendar day, e.g. "2026-12-03" -> 2026-12-02T23Z .. 2026-12-03T22Z. */
+export function lagosDayHours(date: string): string[] {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error(`bad date "${date}" (want YYYY-MM-DD)`);
+  const start = Date.parse(`${date}T00:00:00Z`) - LAGOS_OFFSET_SECONDS * 1000;
+  if (Number.isNaN(start)) throw new Error(`bad date "${date}"`);
+  return Array.from({ length: 24 }, (_, i) => hourLabel(new Date(start + i * HOUR_MS)));
+}
