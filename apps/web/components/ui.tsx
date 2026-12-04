@@ -1,80 +1,40 @@
 import Link from "next/link";
-import { ArrowUpRight, ChevronRight } from "lucide-react";
-import { hashscan } from "@/lib/config";
+import { ArrowUpRight } from "lucide-react";
+import { ensLink, hashscan } from "@/lib/config";
+import type { HourState } from "@/lib/types";
 
-type Tone = "ink" | "surface" | "sunk" | "well";
-const TONE: Record<Tone, string> = {
-  ink: "bg-ink text-paper",
-  surface: "bg-surface text-ink border line",
-  sunk: "bg-sunk text-ink",
-  well: "bg-well-2 text-ink",
-};
-
-export function Tile({ tone, label, figure, unit, chip, href, linkText, children }: {
-  tone: Tone;
-  label: string;
-  figure: string;
-  unit?: string;
-  chip?: React.ReactNode;
-  href: string;
-  linkText: string;
-  children?: React.ReactNode;
-}) {
-  const onInk = tone === "ink";
-  return (
-    <section className={`flex min-h-[188px] flex-col rounded-[var(--radius-panel)] p-5 ${TONE[tone]}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className={`text-[14px] font-medium ${onInk ? "text-paper/70" : "text-ink-2"}`}>{label}</h3>
-          <p className="mt-2 flex items-baseline gap-1.5">
-            <span className="font-display text-[32px] leading-none font-semibold tracking-tight lg:text-[42px]">{figure}</span>
-            {unit ? <span className={`num text-[14px] ${onInk ? "text-paper/70" : "text-ink-2"}`}>{unit}</span> : null}
-          </p>
-          {chip ? <div className="mt-3">{chip}</div> : null}
-        </div>
-        {children}
-      </div>
-      <Link href={href} className={`mt-auto pt-4 text-[14px] font-medium underline underline-offset-4 ${onInk ? "decoration-paper/40" : "decoration-ink/30"}`}>
-        {linkText}
-      </Link>
-    </section>
-  );
-}
-
-export function Chip({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "neutral" | "green" | "coral" | "onInk" }) {
-  const cls = {
-    neutral: "bg-paper text-ink-2 border line",
-    green: "bg-green-wash text-green",
-    coral: "bg-coral-wash text-coral-text",
-    onInk: "bg-paper/10 text-paper/80",
-  }[tone];
-  return <span className={`num inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[12px] ${cls}`}>{children}</span>;
+/** The hour square: the one mark for an hour's state, the same in the grid, rows, sheet and trace. */
+export function Square({ state, size = 12 }: { state: HourState; size?: number }) {
+  return <span className={`cell cell-${state} shrink-0`} style={{ width: size, height: size, borderRadius: Math.max(3, Math.round(size / 4)) }} aria-hidden="true" />;
 }
 
 export function PlantTag({ simulated }: { simulated: boolean }) {
-  return simulated ? <Chip>Simulated</Chip> : <Chip tone="green">Real</Chip>;
+  return <span className={`text-[12px] ${simulated ? "text-muted" : "text-green"}`}>{simulated ? "simulated" : "real meter"}</span>;
 }
 
-export function ButtonLink({ href, children, variant = "ink" }: { href: string; children: React.ReactNode; variant?: "ink" | "quiet" | "paper" }) {
-  const cls = {
-    ink: "bg-ink text-paper hover:bg-night",
-    quiet: "bg-sunk text-ink hover:bg-well",
-    paper: "bg-paper text-ink hover:bg-white",
-  }[variant];
+export function ButtonLink({ href, children, variant = "ink" }: { href: string; children: React.ReactNode; variant?: "ink" | "quiet" }) {
+  const cls = variant === "ink" ? "bg-ink text-paper hover:bg-night" : "border line bg-surface text-ink hover:bg-paper";
   return (
-    <Link href={href} className={`inline-flex h-10 items-center gap-1.5 rounded-[10px] px-4 text-[14px] font-medium transition-[background-color,transform] active:scale-[0.98] ${cls}`}>
+    <Link href={href} className={`inline-flex h-9 items-center rounded-[8px] px-4 text-[14px] font-medium transition-[background-color,transform] active:scale-[0.98] ${cls}`}>
       {children}
-      <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />
+    </Link>
+  );
+}
+
+export function TextLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="text-[13px] text-ink-2 underline decoration-ink/20 underline-offset-4 transition-colors hover:text-ink hover:decoration-ink/50">
+      {children}
     </Link>
   );
 }
 
 export function PageTitle({ title, sub, right }: { title: string; sub?: React.ReactNode; right?: React.ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4 lg:mb-8">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        <h1 className="font-display text-[40px] leading-[1.05] font-semibold tracking-tight md:text-[48px] lg:text-[60px]">{title}</h1>
-        {sub ? <p className="mt-2 text-[14px] text-ink-2">{sub}</p> : null}
+        <h1 className="text-[28px] leading-9 font-medium tracking-[-0.02em] md:text-[32px] md:leading-10">{title}</h1>
+        {sub ? <p className="mt-1 text-[14px] text-ink-2">{sub}</p> : null}
       </div>
       {right}
     </div>
@@ -85,7 +45,7 @@ export function Panel({ title, action, children, className = "" }: { title?: str
   return (
     <section className={`panel p-5 md:p-6 ${className}`}>
       {title ? (
-        <div className="mb-4 flex items-center justify-between gap-3">
+        <div className="mb-4 flex items-baseline justify-between gap-3">
           <h2 className="panel-title">{title}</h2>
           {action}
         </div>
@@ -95,12 +55,49 @@ export function Panel({ title, action, children, className = "" }: { title?: str
   );
 }
 
-export function QuietLink({ href, children }: { href: string; children: React.ReactNode }) {
+export interface Figure {
+  k: string;
+  v: string;
+  unit?: string;
+  s?: string;
+  tone?: "coral";
+}
+
+/** A row of plain figures: label, number, what it compares to. Hairlines between, no decoration. */
+export function Figures({ items }: { items: Figure[] }) {
+  const cols = { 3: "lg:grid-cols-3", 4: "lg:grid-cols-4", 5: "lg:grid-cols-5" }[items.length] ?? "lg:grid-cols-4";
   return (
-    <Link href={href} className="inline-flex items-center gap-1 text-[13px] text-ink-2 hover:text-ink">
-      {children}
-      <ArrowUpRight size={14} aria-hidden="true" />
-    </Link>
+    <dl className={`panel grid grid-cols-2 ${cols}`}>
+      {items.map((f, i) => (
+        <div key={f.k} className={`line p-5 ${i % 2 ? "border-l" : ""} ${i > 1 ? "border-t lg:border-t-0" : ""} ${i > 0 ? "lg:border-l" : ""}`}>
+          <dt className="text-[13px] text-ink-2">{f.k}</dt>
+          <dd className={`fig mt-2 text-[28px] leading-8 font-medium ${f.tone === "coral" ? "text-coral-text" : ""}`}>
+            {f.v}
+            {f.unit ? <span className="ml-1 text-[14px] font-normal text-muted">{f.unit}</span> : null}
+          </dd>
+          {f.s ? <dd className="mt-1 text-[13px] text-muted">{f.s}</dd> : null}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Quiet filter tabs for a list. */
+export function Filters({ items, label }: { items: { href: string; label: string; count?: number; on: boolean }[]; label: string }) {
+  return (
+    <nav aria-label={label} className="mb-4 flex flex-wrap gap-1">
+      {items.map((x) => (
+        <Link
+          key={x.href}
+          href={x.href}
+          aria-current={x.on ? "page" : undefined}
+          className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] px-3 text-[14px] transition-colors ${x.on ? "bg-surface font-medium text-ink shadow-[0_0_0_1px_rgb(21_22_26/0.08)]" : "text-ink-2 hover:text-ink"}`}
+        >
+          {x.label}
+          {x.count !== undefined ? <span className="num text-[12px] text-muted">{x.count}</span> : null}
+        </Link>
+      ))}
+    </nav>
   );
 }
 
@@ -110,14 +107,24 @@ type IdKind = keyof typeof hashscan;
  * A ledger id. Live ids open HashScan; sample ids are plain text, because a link would point at
  * something that never happened.
  */
+/** An agent's ENS name, linked to its records in the ENS app. */
+export function EnsName({ name }: { name: string }) {
+  return (
+    <a href={ensLink(name)} target="_blank" rel="noreferrer" className="num inline-flex items-center gap-0.5 text-[12px] text-ink underline decoration-ink/20 underline-offset-2 hover:decoration-ink/50">
+      {name}
+      <ArrowUpRight size={12} strokeWidth={1.5} aria-hidden="true" />
+    </a>
+  );
+}
+
 export function LedgerId({ id, kind, serial, live }: { id: string; kind: IdKind; serial?: number; live: boolean }) {
   const text = serial !== undefined ? `${id} #${serial}` : id;
-  if (!live) return <span className="num text-[12px] text-muted" title="Sample id, not on Hedera">{text}</span>;
+  if (!live) return <span className="num text-[12px] text-muted">{text}</span>;
   const href = kind === "token" ? hashscan.token(id, serial) : hashscan[kind](id);
   return (
-    <a href={href} target="_blank" rel="noreferrer" className="num inline-flex items-center gap-1 text-[12px] text-ink underline decoration-ink/30 underline-offset-2">
+    <a href={href} target="_blank" rel="noreferrer" className="num inline-flex items-center gap-0.5 text-[12px] text-ink underline decoration-ink/20 underline-offset-2 hover:decoration-ink/50">
       {text}
-      <ArrowUpRight size={12} aria-hidden="true" />
+      <ArrowUpRight size={12} strokeWidth={1.5} aria-hidden="true" />
     </a>
   );
 }

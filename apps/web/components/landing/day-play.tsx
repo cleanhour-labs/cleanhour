@@ -119,7 +119,7 @@ export function DayPlay({ dateLabel, hours, sunrise, sunset, capUSD }: { dateLab
       </div>
 
       <div className="mt-5 border-t line pt-4">
-        <p className="text-[13px] text-ink-2">The buyer&apos;s ledger</p>
+        <p className="text-[13px] text-ink-2">Ledger</p>
         <ol className="mt-2 h-[136px] overflow-hidden" aria-label="Latest decisions">
           {ledger.map((h) => (
             <li key={h.id} className="ledger-row grid h-[34px] grid-cols-[48px_1fr_auto] items-center gap-3 border-b line text-[13px] last:border-b-0 sm:grid-cols-[48px_92px_1fr_auto]">

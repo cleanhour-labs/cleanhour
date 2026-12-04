@@ -32,6 +32,8 @@ export const RULES = {
 };
 
 export const EXPLORER = "https://hashscan.io/testnet";
+/** The ENS app's page for one of the agents' names on Sepolia: it shows every text record. */
+export const ensLink = (name: string) => `https://sepolia.app.ens.domains/${name}`;
 
 export const hashscan = {
   tx: (id: string) => `${EXPLORER}/transaction/${id}`,
@@ -41,4 +43,4 @@ export const hashscan = {
   schedule: (id: string) => `${EXPLORER}/schedule/${id}`,
 };
 
-export const SIMULATED_NOTE = "roof-lagos is the only real plant. solar-sim and wind-sim are simulated from real weather.";
+export const SIMULATED_NOTE = "roof-lagos is the only real plant; solar-sim and wind-sim are simulated.";

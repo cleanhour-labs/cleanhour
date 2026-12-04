@@ -29,10 +29,19 @@ export interface Rejection {
   reason: string;
 }
 
+/** An offer the buyer refused on its own checks (wrong certificate, physics), with any note it carried, as data. */
+export interface RefusedOffer {
+  offerId: string;
+  plant: string;
+  reasons: string[];
+  note?: string;
+}
+
+/** `serial` is the first certificate; an hour can be covered by several (each at most 100 kWh). */
 export type Decision =
-  | { kind: "buy"; serial: number; plant: string; kWh: number; priceUSD: number; tx: string; why: string; approved?: boolean }
-  | { kind: "waiting"; scheduleId: string; serial: number; plant: string; kWh: number; priceUSD: number; why: string }
-  | { kind: "dirty"; why: string; refusedPriceUSD?: number }
+  | { kind: "buy"; serial: number; serials: number[]; plant: string; kWh: number; priceUSD: number; tx: string; why: string; approved?: boolean; partial?: boolean }
+  | { kind: "waiting"; scheduleId: string; serial: number; serials: number[]; plant: string; kWh: number; priceUSD: number; why: string }
+  | { kind: "dirty"; why: string; refusedPriceUSD?: number; overBudget?: boolean }
   | { kind: "none" };
 
 export interface Hour {
@@ -44,6 +53,9 @@ export interface Hour {
   readings: Reading[];
   offers: OfferView[];
   rejections: Rejection[];
+  refused: RefusedOffer[];
+  /** The data centre's load that hour and how much of it certificates covered, when the buyer reports it. */
+  load?: { kWh: number; covered: number };
   decision: Decision;
 }
 
@@ -61,6 +73,10 @@ export interface Day {
   date: string; // Lagos date YYYY-MM-DD
   hours: Hour[]; // 24, Lagos 00..23
   book: Book;
+  /** Jobs the buyer moved to cleaner hours that day. */
+  shifts: PlanShift[];
+  /** End of day: clean share against the same day without the agent (baseline). */
+  coverage?: { cleanHours: number; matchedShare: number; baselineMatchedShare: number };
 }
 
 export interface AuditEntry {
@@ -91,7 +107,32 @@ export interface Ids {
   market: string;
   audit: { buyer: string; issuer: string; seller: string };
   meter: Record<string, string>;
-  accounts: { buyer: string; seller: string; issuer: string; treasury: string };
+  accounts: { buyer: string; seller: string; issuer: string; treasury?: string };
+  /** ENS names the ids were read from (Sepolia), when they came from ENS. */
+  ens?: EnsNames;
+}
+
+export interface PlantRecord {
+  name: string; // ENS name
+  tech?: string;
+  capacityKw?: number;
+  place?: string;
+  zone?: string;
+  lastReading?: { hour: string; kWh: number; seq: number };
+}
+
+export interface EnsNames {
+  root: string;
+  buyer: string;
+  issuer: string;
+  plants: Record<string, PlantRecord>;
+}
+
+export interface PlanShift {
+  job: string;
+  from: string;
+  to: string;
+  why?: string;
 }
 
 export interface DataSet {

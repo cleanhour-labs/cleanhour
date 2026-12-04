@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { getData } from "@/lib/data";
 import { dayShort, lagosClock, lagosDate } from "@/lib/time";
 import type { AuditEntry } from "@/lib/types";
-import { SourcePill } from "@/components/source-pill";
-import { LedgerId, PageTitle } from "@/components/ui";
+import { Filters, LedgerId, PageTitle } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Audit" };
 
@@ -13,24 +11,58 @@ type Topic = (typeof TOPICS)[number];
 
 function summary(e: AuditEntry): string {
   const d = e.data;
-  const s = (k: string) => (d[k] === undefined ? "" : String(d[k]));
+  const s = (k: string) => (d[k] === undefined || d[k] === null || typeof d[k] === "object" ? "" : String(d[k]));
+  const list = (k: string) => (Array.isArray(d[k]) ? (d[k] as unknown[]).filter((x) => typeof x === "string" || typeof x === "number").map(String) : []);
+  const serials = () => {
+    const xs = list("serials").length ? list("serials") : s("serial") ? [s("serial")] : [];
+    return xs.length > 3 ? `#${xs[0]} and ${xs.length - 1} more` : xs.map((x) => `#${x}`).join(", ");
+  };
+  const usd = (k: string) => (s(k) ? `${s(k)} USD` : "");
   switch (e.type) {
-    case "mint":
-      return `Minted #${s("serial")} for ${s("plant")} ${s("hour")}, ${s("kWh")} kWh`;
+    case "mint": {
+      const chunks = Array.isArray(d.chunks) ? (d.chunks as { serial?: unknown }[]).map((c) => c?.serial).filter((x) => Number.isInteger(x)) : [];
+      const first = chunks.length ? `#${chunks[0]}${chunks.length > 1 ? ` to #${chunks.at(-1)}` : ""}` : `#${s("serial")}`;
+      return `Minted ${first}: ${s("plant")} ${s("hour")}, ${s("kWh")} kWh`;
+    }
+    case "deliver":
+      return `Delivered ${serials()} to ${s("to")}`;
+    case "burn":
+      return `Burned ${serials()}`;
     case "reject":
-      return e.topic === "issuer" ? `Rejected ${s("plant")} ${s("hour")}: ${s("reason")}` : `Refused #${s("serial")} at ${s("price")} USD: ${s("reason")}`;
+      if (e.topic === "issuer") return `Rejected ${s("plant")} ${s("hour")}: ${s("reason")}`;
+      return `Refused ${s("offerId") || serials()}: ${list("reasons").join("; ") || s("reason")}`;
+    case "untrusted-note":
+      return `Note on ${s("offerId")}, kept as data: "${s("note").slice(0, 80)}"`;
     case "buy":
-      return `Bought #${s("serial")} for ${s("price")} USD`;
+      return `Bought ${serials()} for ${usd("price")}`;
     case "sold":
-      return `Sold #${s("serial")} for ${s("price")} USD`;
+      return `Sold #${s("serial")} for ${usd("price")}`;
+    case "schedule.create":
+      return `Schedule ${s("scheduleId")} created for ${s("hour")}, ${usd("priceUSD") || usd("price")}`;
     case "schedule.waiting":
-      return `Large buy #${s("serial")} for ${s("price")} USD waits for a signature`;
+      return `Schedule ${s("scheduleId")} for ${s("hour") || serials()} awaits a signature, ${usd("priceUSD") || usd("price")}`;
     case "schedule.approved":
       return `Schedule ${s("scheduleId")} signed by a person`;
+    case "retire.return":
+      return `Returned ${serials()} to retire for ${s("claim")}`;
+    case "retire.burned":
+      return `Retired ${serials()} for ${s("claim")}`;
+    case "book":
+      return `${s("hour") || s("day")}: ${s("action")}${d.clean === true ? ", clean" : d.clean === false ? ", dirty" : ""}${s("why") ? `. ${s("why")}` : ""}`;
+    case "plan":
+      return `Plan for ${s("day")}: ${Array.isArray(d.shifts) ? d.shifts.length : 0} jobs moved`;
+    case "plan.shift":
+      return `Moved ${s("job")} from ${s("from")} to ${s("to")}`;
+    case "coverage":
+      return `${s("day")}: ${s("cleanHours")} clean hours, ${s("matchedShare")}% matched, baseline ${s("baselineMatchedShare")}%`;
     case "rate":
       return `USDC to naira rate ${s("usdcNgn")} from ${s("source")}`;
     case "budget.resize":
-      return `Daily cap set to ${s("capUSD")} USD (₦${s("budgetNGN")})`;
+      return `Daily cap set to ${usd("capUSD")} (₦${s("budgetNGN")})`;
+    case "issue.request":
+      return `Asked the issuer to certify ${list("hours").length || ""} ${s("plant")} hours`;
+    case "explain":
+      return `"${s("text").slice(0, 140)}"`;
     default:
       return JSON.stringify(d).slice(0, 120);
   }
@@ -41,41 +73,26 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const t: Topic = TOPICS.includes(topic as Topic) ? (topic as Topic) : "all";
   const data = await getData();
   const live = data.ids !== null;
+  const ens = data.ids?.ens;
+  const agentName = (topic: AuditEntry["topic"]) => (ens && topic !== "seller" ? (topic === "buyer" ? ens.buyer : ens.issuer) : topic);
   const rows = [...data.audit].reverse().filter((e) => t === "all" || e.topic === t).slice(0, 200);
 
   return (
     <>
-      <PageTitle
-        title="Audit"
-        sub="Every agent writes what it did to its own audit topic on Hedera. These are those messages, newest first, read as data."
-        right={<SourcePill source={data.source} />}
-      />
-      <nav aria-label="Filter by topic" className="mb-4 flex flex-wrap items-center gap-2">
-        {TOPICS.map((x) => (
-          <Link
-            key={x}
-            href={x === "all" ? "/audit" : `/audit?topic=${x}`}
-            aria-current={t === x ? "page" : undefined}
-            className={`rounded-full px-4 py-2 text-[14px] font-medium capitalize ${t === x ? "bg-ink text-paper" : "border line bg-surface text-ink-2 hover:bg-sunk"}`}
-          >
-            {x === "all" ? "All topics" : x}
-          </Link>
-        ))}
-        {data.ids && t !== "all" ? (
-          <span className="ml-2 text-[13px] text-ink-2">
-            Topic <LedgerId id={data.ids.audit[t]} kind="topic" live={live} />
-          </span>
-        ) : null}
-      </nav>
+      <PageTitle title="Audit" sub="Newest first" />
+      <div className="flex flex-wrap items-baseline justify-between gap-3">
+        <Filters label="Filter by agent" items={TOPICS.map((x) => ({ href: x === "all" ? "/audit" : `/audit?topic=${x}`, label: x === "all" ? "All" : x[0].toUpperCase() + x.slice(1), on: t === x }))} />
+        {data.ids && t !== "all" ? <LedgerId id={data.ids.audit[t]} kind="topic" live={live} /> : null}
+      </div>
       <section className="panel overflow-x-auto">
         <table className="w-full min-w-[720px] text-left text-[13px]">
           <thead className="text-[12px] text-muted">
             <tr className="border-b line">
               <th className="px-5 py-3 font-normal">Seq</th>
-              <th className="px-3 py-3 font-normal">Time (Lagos)</th>
-              <th className="px-3 py-3 font-normal">Topic</th>
+              <th className="px-3 py-3 font-normal">Lagos time</th>
+              <th className="px-3 py-3 font-normal">Agent</th>
               <th className="px-3 py-3 font-normal">Type</th>
-              <th className="px-3 py-3 pr-5 font-normal">What it says</th>
+              <th className="px-3 py-3 pr-5 font-normal">Message</th>
             </tr>
           </thead>
           <tbody>
@@ -85,7 +102,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
                 <td className="num px-3 py-2.5 whitespace-nowrap">
                   {dayShort(lagosDate(new Date(e.at)))} {lagosClock(e.at)}
                 </td>
-                <td className="px-3 py-2.5 capitalize">{e.topic}</td>
+                <td className="num px-3 py-2.5 whitespace-nowrap text-[12px]">{agentName(e.topic)}</td>
                 <td className="num px-3 py-2.5 whitespace-nowrap">{e.type}</td>
                 <td className={`px-3 py-2.5 pr-5 ${e.type === "reject" ? "text-coral-text" : "text-ink-2"}`}>{summary(e)}</td>
               </tr>
@@ -93,7 +110,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
           </tbody>
         </table>
       </section>
-      <p className="mt-3 text-[13px] text-muted">Showing the latest {rows.length} messages.</p>
+      <p className="mt-3 text-[12px] text-muted">Latest {rows.length}</p>
     </>
   );
 }

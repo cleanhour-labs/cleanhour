@@ -55,3 +55,11 @@ export async function topicSince(topic: string, sinceSec: number, maxPages = 40)
   }
   return out;
 }
+
+/** One certificate as the ledger has it now: its holder, and whether it was burned. Null when unknown. */
+export async function nftNow(collection: string, serial: number): Promise<{ owner: string; deleted: boolean } | null> {
+  if (!TOPIC.test(collection) || !Number.isInteger(serial) || serial < 1) return null;
+  const n = await get<{ account_id?: string | null; deleted?: boolean }>(`/api/v1/tokens/${collection}/nfts/${serial}`);
+  if (!n) return null;
+  return { owner: typeof n.account_id === "string" && TOPIC.test(n.account_id) ? n.account_id : "", deleted: n.deleted === true };
+}

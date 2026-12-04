@@ -23,8 +23,8 @@
   --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-plex), ui-monospace, monospace;
 
-  --radius-window: 28px;
-  --radius-panel: 20px;
+  --radius-window: 24px;
+  --radius-panel: 16px;
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
@@ -62,17 +62,14 @@
     border: 1px solid rgb(21 22 26 / 0.08);
   }
   .panel-title {
-    font-family: var(--font-display);
     font-weight: 500;
-    font-size: 20px;
-    line-height: 26px;
-    letter-spacing: -0.01em;
+    font-size: 17px;
+    line-height: 24px;
   }
-  @media (min-width: 768px) {
-    .panel-title {
-      font-size: 22px;
-      line-height: 28px;
-    }
+  /* Large figures: the interface face with tabular digits. Mono stays for ids, times and ledger amounts. */
+  .fig {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
   }
 
   /* Hour cells. Every state has a second cue besides colour (dot, dash, hatch, outline). */

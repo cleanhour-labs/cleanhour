@@ -42,12 +42,15 @@ export function kwhBought(hours: Hour[]) {
 }
 
 export const STATE_LABEL: Record<HourState, string> = {
-  real: "Bought from the real roof",
-  bought: "Bought from a simulated plant",
-  waiting: "Waiting for signature",
+  real: "Clean, real roof",
+  bought: "Clean, simulated plant",
+  waiting: "Awaiting signature",
   dirty: "Dirty",
   future: "Not yet",
 };
 
-export const usd = (x: number, dp = 2) => x.toFixed(dp);
-export const kwh = (x: number) => (x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
+/** Totals and budgets: 2 decimals. Certificate prices: 4 decimals (they are fractions of a cent). */
+export const usd = (x: number, dp: 2 | 4 = 2) => x.toLocaleString("en-US", { minimumFractionDigits: dp, maximumFractionDigits: dp });
+export const price = (x: number) => usd(x, 4);
+export const kwh = (x: number) =>
+  x >= 100 ? Math.round(x).toLocaleString("en-US") : x >= 10 ? x.toFixed(1) : x.toFixed(2);

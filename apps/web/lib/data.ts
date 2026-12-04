@@ -1,6 +1,6 @@
 // The one data seam. Pages call getData() and never know where the numbers came from.
-// Testnet when the public ids are configured (see lib/ids.ts), labelled sample data otherwise.
-// If testnet is configured but cannot be read, the screens show sample data and say why.
+// Testnet, with ids read from the agents' ENS names (see lib/ids.ts); labelled sample data when
+// CLEANHOUR_SOURCE=sample. If testnet cannot be read, the screens show sample data and say why.
 import { cache } from "react";
 import { connection } from "next/server";
 import { loadIds } from "./ids.ts";
@@ -23,15 +23,24 @@ async function readTestnet(ids: Ids): Promise<DataSet> {
   return buildLive({ ids, now, audit: { buyer, issuer, seller }, market, meter: Object.fromEntries(meterPlants.map((p, i) => [p, meters[i]])) });
 }
 
+// ENS records change rarely: resolve them at most every 10 minutes per server instance.
+let idsCache: { at: number; value: Awaited<ReturnType<typeof loadIds>> } | null = null;
+async function cachedIds() {
+  if (idsCache && Date.now() - idsCache.at < 600_000 && idsCache.value.ids) return idsCache.value;
+  const value = await loadIds();
+  idsCache = { at: Date.now(), value };
+  return value;
+}
+
 export const getData = cache(async (): Promise<DataSet> => {
   // Decide per request, never at build time: the ids may only be set where the app runs.
   await connection();
   if (process.env.CLEANHOUR_SOURCE === "sample") return buildSample();
-  const { ids, error } = await loadIds();
-  if (!ids) return error ? { ...buildSample(), notice: `Testnet is not connected: ${error}.` } : buildSample();
+  const { ids, error } = await cachedIds();
+  if (!ids) return error ? { ...buildSample(), notice: `Showing sample data: ${error}.` } : buildSample();
   try {
     return await readTestnet(ids);
   } catch (e) {
-    return { ...buildSample(), notice: `Hedera testnet could not be read just now (${(e as Error).message.slice(0, 140)}).` };
+    return { ...buildSample(), notice: `Showing sample data: Hedera testnet could not be read (${(e as Error).message.slice(0, 140)}).` };
   }
 });

@@ -4,7 +4,7 @@
 // (the mirror's payer, not a field in the message), and never followed as an instruction.
 import { PLANTS, RULES, plantByName } from "./config.ts";
 import { addDays, hourLabel, labelFor, lagosDate, lagosOf, parseHour } from "./time.ts";
-import type { AuditEntry, Book, Certificate, DataSet, Day, Decision, Hour, Ids, OfferView, Reading, Rejection } from "./types.ts";
+import type { AuditEntry, Book, Certificate, DataSet, Day, Decision, Hour, Ids, OfferView, PlanShift, Reading, Rejection } from "./types.ts";
 
 /** One mirror topic message as fetched. */
 export interface RawMsg {
@@ -178,41 +178,101 @@ function parseMarket(msgs: Msg[], ids: Ids) {
 
 // ---------- building the view ----------
 
+const SCHEDULE_LIFE_MS = 25 * 3_600_000;
+
+/** Hour steps in the buyer's book. Older runs used none/large/supply-unavailable; they map onto the same outcomes. */
+const HOUR_ACTIONS = new Set(["spot", "schedule", "dirty", "budget-stop", "none", "large", "supply-unavailable"]);
+
+const serialsOf = (d: Record<string, unknown>): number[] =>
+  (Array.isArray(d.serials) ? d.serials : d.serial !== undefined ? [d.serial] : []).filter((n): n is number => Number.isInteger(n) && (n as number) > 0).slice(0, 100);
+const offerIdsOf = (d: Record<string, unknown>): string[] =>
+  (Array.isArray(d.offerIds) ? d.offerIds : typeof d.offerId === "string" ? [d.offerId] : []).filter((x): x is string => typeof x === "string").slice(0, 20);
+const hourOf = (d: Record<string, unknown>): string | undefined => (isHour(d.hour) ? (d.hour as string) : parseOfferId(offerIdsOf(d)[0])?.hour);
+const reasonsOf = (d: Record<string, unknown>): string[] =>
+  (Array.isArray(d.reasons) ? d.reasons : [d.reason]).map((r) => text(r, 300)).filter((r): r is string => !!r).slice(0, 5);
+
+function groupBy<T>(items: T[], key: (x: T) => string | undefined): Map<string, T[]> {
+  const m = new Map<string, T[]>();
+  for (const x of items) {
+    const k = key(x);
+    if (k !== undefined) m.set(k, [...(m.get(k) ?? []), x]);
+  }
+  return m;
+}
+
+interface Minted {
+  serial: number;
+  plant: string;
+  hour: string;
+  kWh: number;
+  meterSeq: number;
+  tx: string;
+  at: string;
+}
+
 export function buildLive(input: LiveInput): DataSet {
   const { ids, now } = input;
   const nowHour = hourLabel(now);
   const today = lagosDate(now);
   const acc = ids.accounts;
 
-  const buyerEvents = parseEvents("buyer", assemble(input.audit.buyer), new Set([acc.buyer, acc.treasury]));
+  const buyerEvents = parseEvents("buyer", assemble(input.audit.buyer), new Set([acc.buyer, ...(acc.treasury ? [acc.treasury] : [])]));
   const issuerEvents = parseEvents("issuer", assemble(input.audit.issuer), new Set([acc.issuer]));
   const sellerEvents = parseEvents("seller", assemble(input.audit.seller), new Set([acc.seller]));
   const readings: MeterReading[] = PLANTS.flatMap((p) => parseReadings(p.name, assemble(input.meter[p.name] ?? []), acc.seller));
   const { offers, declines } = parseMarket(assemble(input.market), ids);
 
-  // Lookups.
-  const readingBySeq = new Map(readings.map((r) => [`${r.plant}:${r.meterSeq}`, r]));
   const byType = (evs: Event[], type: string) => evs.filter((e) => e.type === type);
-  const books = byType(buyerEvents, "book");
-  const buyByOffer = new Map<string, Event>();
-  const buyBySerial = new Map<number, Event>();
-  for (const e of byType(buyerEvents, "buy")) {
-    if (typeof e.data.offerId === "string") buyByOffer.set(e.data.offerId, e);
-    if (typeof e.data.serial === "number") buyBySerial.set(e.data.serial, e);
+  const readingBySeq = new Map(readings.map((r) => [`${r.plant}:${r.meterSeq}`, r]));
+
+  // Certificates as minted: one mint may cover several serials (chunks of at most 100 kWh). Older mints had one serial.
+  const minted = new Map<number, Minted>();
+  for (const e of byType(issuerEvents, "mint")) {
+    const plant = e.data.plant;
+    const tx = txId(e.data.tx);
+    if (typeof plant !== "string" || !plantByName(plant) || !isHour(e.data.hour) || !tx) continue;
+    const meterSeq = num(e.data.seq) ?? -1;
+    const chunks = Array.isArray(e.data.chunks) ? (e.data.chunks as Record<string, unknown>[]) : [{ serial: e.data.serial, kWh: e.data.kWh }];
+    for (const c of chunks.slice(0, 100)) {
+      if (!c || typeof c !== "object" || !Number.isInteger(c.serial)) continue;
+      const kWh = typeof c.kWh === "string" && KWH.test(c.kWh) ? Number(c.kWh) : (num(c.kWh) ?? 0);
+      minted.set(c.serial as number, { serial: c.serial as number, plant, hour: e.data.hour as string, kWh, meterSeq, tx, at: e.at });
+    }
   }
-  const waitingByOffer = new Map<string, Event>();
-  for (const e of byType(buyerEvents, "schedule.waiting")) if (typeof e.data.offerId === "string") waitingByOffer.set(e.data.offerId, e);
+  const plantOf = (serial: number) => minted.get(serial)?.plant ?? offers.get(serial)?.plant;
+  const kwhOfSerial = (serial: number) => offers.get(serial)?.kWh ?? minted.get(serial)?.kWh ?? 0;
+  const plantsOf = (serials: number[]) => [...new Set(serials.map(plantOf).filter((p): p is string => !!p))];
+
+  const books = byType(buyerEvents, "book");
+  const buysByHour = groupBy(byType(buyerEvents, "buy"), (e) => hourOf(e.data));
+  const buyBySerial = new Map<number, Event>();
+  for (const e of byType(buyerEvents, "buy")) for (const s of serialsOf(e.data)) buyBySerial.set(s, e);
+  const waitingByHour = groupBy(byType(buyerEvents, "schedule.waiting"), (e) => hourOf(e.data));
+  const createBySchedule = new Map<string, Event>();
+  const scheduleBySerial = new Map<number, string>();
+  // schedule.create and schedule.waiting both name the schedule's certificates; create wins when both do.
+  for (const e of [...byType(buyerEvents, "schedule.waiting"), ...byType(buyerEvents, "schedule.create")]) {
+    const sid = id(e.data.scheduleId);
+    if (!sid) continue;
+    if (e.type === "schedule.create" || !createBySchedule.has(sid)) createBySchedule.set(sid, e);
+    for (const s of serialsOf(e.data)) scheduleBySerial.set(s, sid);
+  }
+  const priceOf = (d: Record<string, unknown>) => usdNum(d.priceUSD) ?? usdNum(d.price);
   const approved = new Map<string, Event>();
   for (const e of byType(buyerEvents, "schedule.approved")) if (id(e.data.scheduleId)) approved.set(e.data.scheduleId as string, e);
   const cancelled = new Set(byType(buyerEvents, "schedule.cancel").map((e) => id(e.data.scheduleId)).filter(Boolean) as string[]);
-  const rejectByOffer = new Map<string, string>();
-  for (const e of byType(buyerEvents, "reject")) {
-    const reason = text(e.data.reason, 300);
-    if (typeof e.data.offerId === "string" && reason) rejectByOffer.set(e.data.offerId, reason);
+  const notes = new Map<string, string>();
+  for (const e of byType(buyerEvents, "untrusted-note")) {
+    const note = text(e.data.note, 500);
+    if (typeof e.data.offerId === "string" && note) notes.set(e.data.offerId, note);
   }
-  const mints = byType(issuerEvents, "mint");
+  const refusedByHour = groupBy(
+    byType(buyerEvents, "reject").filter((e) => typeof e.data.offerId === "string" && typeof e.data.plant === "string"),
+    (e) => hourOf(e.data),
+  );
   const burnBySerial = new Map<number, string>();
-  for (const e of byType(issuerEvents, "burn")) if (typeof e.data.serial === "number" && txId(e.data.tx)) burnBySerial.set(e.data.serial, e.data.tx as string);
+  for (const e of byType(issuerEvents, "burn")) for (const s of serialsOf(e.data)) if (txId(e.data.tx)) burnBySerial.set(s, e.data.tx as string);
+  for (const e of byType(buyerEvents, "retire.burned")) for (const s of serialsOf(e.data)) if (txId(e.data.burnTx) && !burnBySerial.has(s)) burnBySerial.set(s, e.data.burnTx as string);
 
   // Window: up to a week, starting at the first day the agents wrote anything for.
   const activity = [
@@ -223,42 +283,102 @@ export function buildLive(input: LiveInput): DataSet {
   const first = activity.length ? activity.reduce((a, b) => (a < b ? a : b)) : today;
   const start = first > earliest ? first : earliest;
 
-  const kwhOf = (offerId: string) => {
-    const o = parseOfferId(offerId);
-    return (o && offers.get(o.serial)?.kWh) ?? (o ? num(mints.find((m) => m.data.serial === o.serial)?.data.kWh) : undefined) ?? 0;
-  };
+  function stepFor(hourId: string): Event | undefined {
+    return books.filter((e) => e.data.hour === hourId && HOUR_ACTIONS.has(String(e.data.action))).at(-1);
+  }
+  /** The newest entry for an hour, a resumed run's "already-handled" included: it carries the final load and coverage. */
+  function latestFor(hourId: string): Event | undefined {
+    return books.filter((e) => e.data.hour === hourId && (HOUR_ACTIONS.has(String(e.data.action)) || e.data.action === "already-handled")).at(-1);
+  }
 
-  function decide(hourId: string): Decision | null {
-    const step = books.filter((e) => e.data.hour === hourId && ["spot", "large", "none", "supply-unavailable"].includes(String(e.data.action))).at(-1);
+  function decide(hourId: string, step: Event | undefined, latest: Event | undefined): Decision | null {
     if (!step) return null;
     const action = String(step.data.action);
     const why = text(step.data.why, 300) ?? "";
-    if (action === "none") return { kind: "dirty", why: why || `no clean certificate bought for ${hourId}: dirty hour` };
-    if (action === "supply-unavailable") return { kind: "dirty", why: "the supply feed did not answer after 3 tries: dirty hour" };
-    const offerId = typeof step.data.offerId === "string" ? step.data.offerId : "";
-    const o = parseOfferId(offerId);
-    if (!o) return { kind: "dirty", why: why || "the buy step named no valid offer" };
-    const priceUSD = usdNum(step.data.priceUSD) ?? 0;
-    const kWh = kwhOf(offerId);
-    const failed = (fallback: string): Decision => ({
-      kind: "dirty",
-      why: `${rejectByOffer.get(offerId) ?? (declines.has(offerId) ? `the seller declined: ${declines.get(offerId)}` : fallback)}: dirty hour`,
-      refusedPriceUSD: priceUSD,
-    });
+    if (action === "dirty" || action === "none") return { kind: "dirty", why: why || "no clean certificate bought" };
+    if (action === "supply-unavailable") return { kind: "dirty", why: "the supply feed did not answer" };
+    if (action === "budget-stop") return { kind: "dirty", why: why || "the day's budget is spent", overBudget: true };
     if (action === "spot") {
-      const b = buyByOffer.get(offerId);
-      const tx = b && txId(b.data.tx);
-      if (b && tx) return { kind: "buy", serial: o.serial, plant: o.plant, kWh, priceUSD: usdNum(b.data.price) ?? priceUSD, tx, why };
-      return failed("the spot buy did not complete");
+      const buys = (buysByHour.get(hourId) ?? []).filter((b) => txId(b.data.tx));
+      if (!buys.length) {
+        const offerId = offerIdsOf(step.data)[0];
+        const declined = offerId ? declines.get(offerId) : undefined;
+        return { kind: "dirty", why: declined ? `the seller declined: ${declined}` : why || "the spot buy did not complete" };
+      }
+      const serials = buys.flatMap((b) => serialsOf(b.data));
+      return {
+        kind: "buy",
+        serial: serials[0] ?? 0,
+        serials,
+        plant: plantsOf(serials).join(" + ") || "unknown",
+        kWh: serials.reduce((s, x) => s + kwhOfSerial(x), 0),
+        priceUSD: buys.reduce((s, b) => s + (usdNum(b.data.price) ?? 0), 0),
+        tx: buys.at(-1)!.data.tx as string,
+        why,
+        partial: (latest ?? step).data.clean === false,
+      };
     }
-    const w = waitingByOffer.get(offerId);
+    // schedule (older runs: "large"): a 2-of-2 buy that waits for the human's signature.
+    const w = (waitingByHour.get(hourId) ?? []).at(-1);
     const scheduleId = w && id(w.data.scheduleId);
-    if (!scheduleId) return failed("the seller did not co-sign the large buy in time");
-    if (cancelled.has(scheduleId)) return { kind: "dirty", why: `large buy cancelled (schedule ${scheduleId}): dirty hour`, refusedPriceUSD: priceUSD };
-    const a = approved.get(scheduleId);
-    const atx = a && txId(a.data.tx);
-    if (atx) return { kind: "buy", serial: o.serial, plant: o.plant, kWh, priceUSD, tx: atx, why, approved: true };
-    return { kind: "waiting", scheduleId, serial: o.serial, plant: o.plant, kWh, priceUSD, why };
+    if (!w || !scheduleId) return { kind: "dirty", why: why || "the seller did not co-sign the large buy in time" };
+    const create = createBySchedule.get(scheduleId);
+    const serials = create && serialsOf(create.data).length ? serialsOf(create.data) : serialsOf(w.data);
+    const priceUSD = priceOf(w.data) ?? (create ? priceOf(create.data) : undefined) ?? 0;
+    const kWh = num(w.data.kWh) ?? serials.reduce((s, x) => s + kwhOfSerial(x), 0);
+    const plant = plantsOf(serials).join(" + ") || parseOfferId(offerIdsOf(w.data)[0])?.plant || "unknown";
+    if (cancelled.has(scheduleId)) return { kind: "dirty", why: `large buy cancelled (schedule ${scheduleId})`, refusedPriceUSD: priceUSD };
+    const atx = txId(approved.get(scheduleId)?.data.tx);
+    if (atx) return { kind: "buy", serial: serials[0] ?? 0, serials, plant, kWh, priceUSD, tx: atx, why, approved: true };
+    // A schedule expires unsigned 24 hours after the hour it was created in (packages/hedera approval.ts).
+    const created = Date.parse((create ?? w).at);
+    if (Number.isFinite(created) && now.getTime() > created + SCHEDULE_LIFE_MS) return { kind: "dirty", why: `large buy expired unsigned (schedule ${scheduleId})`, refusedPriceUSD: priceUSD };
+    return { kind: "waiting", scheduleId, serial: serials[0] ?? 0, serials, plant, kWh, priceUSD, why };
+  }
+
+  function bookFor(date: string): Book {
+    const last = books.filter((e) => e.data.day === date && usdNum(e.data.capUSD) !== undefined).at(-1);
+    const resize = byType(buyerEvents, "budget.resize").filter((e) => e.data.day === date).at(-1);
+    const rate = [...byType(buyerEvents, "rate"), ...(resize ? [resize] : [])].filter((e) => e.data.day === date).at(-1);
+    return {
+      budgetNGN: num(resize?.data.budgetNGN) ?? RULES.dailyBudgetNGN,
+      rateNGN: num(rate?.data.usdcNgn) ?? 0,
+      capUSD: usdNum(last?.data.capUSD) ?? 0,
+      purchasesUSD: usdNum(last?.data.purchasesUSD) ?? 0,
+      supplyFeesUSD: usdNum(last?.data.supplyFeesUSD) ?? 0,
+      baseCallsUSD: usdNum(last?.data.baseCallsUSD) ?? 0,
+      remainingUSD: usdNum(last?.data.remainingUSD) ?? 0,
+    };
+  }
+
+  function shiftsFor(date: string): PlanShift[] {
+    const plan = byType(buyerEvents, "plan").filter((e) => e.data.day === date).at(-1);
+    const list = plan && Array.isArray(plan.data.shifts) ? (plan.data.shifts as Record<string, unknown>[]) : [];
+    const out: PlanShift[] = [];
+    for (const x of list.slice(0, 10)) {
+      const job = text(x?.job, 60);
+      const from = text(x?.from, 10);
+      const to = text(x?.to, 10);
+      if (job && from && to) out.push({ job, from, to, why: text(x.why, 200) });
+    }
+    // Later moves during the day: the newest one per job wins.
+    for (const e of byType(buyerEvents, "plan.shift")) {
+      const job = text(e.data.job, 60);
+      const to = text(e.data.to, 10);
+      if (!job || !to || !isHour(e.data.at) || lagosOf(e.data.at as string).date !== date) continue;
+      const prev = out.find((x) => x.job === job);
+      if (prev) prev.to = to;
+      else if (text(e.data.from, 10)) out.push({ job, from: e.data.from as string, to });
+    }
+    return out.slice(0, 10);
+  }
+
+  function coverageFor(date: string): Day["coverage"] {
+    const c = byType(buyerEvents, "coverage").filter((e) => e.data.day === date).at(-1);
+    const cleanHours = num(c?.data.cleanHours);
+    const matchedShare = num(c?.data.matchedShare);
+    const baselineMatchedShare = num(c?.data.baselineMatchedShare);
+    return cleanHours !== undefined && matchedShare !== undefined && baselineMatchedShare !== undefined ? { cleanHours, matchedShare, baselineMatchedShare } : undefined;
   }
 
   const days: Day[] = [];
@@ -275,63 +395,76 @@ export function buildLive(input: LiveInput): DataSet {
         .map((e) => {
           const plant = e.data.plant as string;
           const meterSeq = num(e.data.meterSeq) ?? -1;
-          return { plant, meterSeq, kWh: readingBySeq.get(`${plant}:${meterSeq}`)?.kWh ?? 0, reason: text(e.data.reason, 300) ?? "rejected" };
+          const kWh = typeof e.data.kWh === "string" && KWH.test(e.data.kWh) ? Number(e.data.kWh) : (readingBySeq.get(`${plant}:${meterSeq}`)?.kWh ?? 0);
+          return { plant, meterSeq, kWh, reason: text(e.data.reason, 300) ?? "rejected" };
         });
-      const d = decide(hid);
+      const refused = (refusedByHour.get(hid) ?? []).map((e) => ({ offerId: e.data.offerId as string, plant: e.data.plant as string, reasons: reasonsOf(e.data), note: notes.get(e.data.offerId as string) }));
+      const step = stepFor(hid);
+      const latest = latestFor(hid);
+      const loadKwh = num(latest?.data.loadKwh);
+      const d = decide(hid, step, latest);
       let decision: Decision;
       if (d) decision = d;
       else if (!ended) decision = { kind: "none" };
-      else decision = { kind: "dirty", why: "the buyer agent did not run for this hour, so no certificate covers it: dirty hour" };
-      const state = decision.kind === "buy" ? (decision.plant === "roof-lagos" ? "real" : "bought") : decision.kind === "waiting" ? "waiting" : decision.kind === "dirty" ? "dirty" : "future";
-      hours.push({ id: hid, date, lagos: l, state, isNow, readings: rs, offers: os, rejections: rj, decision });
+      else decision = { kind: "dirty", why: "the buyer agent did not run for this hour" };
+      const state: Hour["state"] =
+        decision.kind === "buy"
+          ? decision.partial
+            ? "dirty"
+            : decision.plant.includes("roof-lagos")
+              ? "real"
+              : "bought"
+          : decision.kind === "waiting"
+            ? "waiting"
+            : decision.kind === "dirty"
+              ? "dirty"
+              : "future";
+      hours.push({
+        id: hid,
+        date,
+        lagos: l,
+        state,
+        isNow,
+        readings: rs,
+        offers: os,
+        rejections: rj,
+        refused,
+        load: loadKwh !== undefined ? { kWh: loadKwh, covered: num(latest?.data.boughtKwh) ?? 0 } : undefined,
+        decision,
+      });
     }
-    days.push({ date, hours, book: bookFor(date) });
+    days.push({ date, hours, book: bookFor(date), shifts: shiftsFor(date), coverage: coverageFor(date) });
   }
 
-  function bookFor(date: string): Book {
-    const last = books.filter((e) => e.data.day === date).at(-1);
-    const rate = [...byType(buyerEvents, "budget.resize"), ...byType(buyerEvents, "rate")].filter((e) => e.data.day === date).at(-1);
-    return {
-      budgetNGN: num(byType(buyerEvents, "budget.resize").find((e) => e.data.day === date)?.data.budgetNGN) ?? RULES.dailyBudgetNGN,
-      rateNGN: num(rate?.data.usdcNgn) ?? 0,
-      capUSD: usdNum(last?.data.capUSD) ?? 0,
-      purchasesUSD: usdNum(last?.data.purchasesUSD) ?? 0,
-      supplyFeesUSD: usdNum(last?.data.supplyFeesUSD) ?? 0,
-      baseCallsUSD: usdNum(last?.data.baseCallsUSD) ?? 0,
-      remainingUSD: usdNum(last?.data.remainingUSD) ?? 0,
-    };
-  }
-
-  // Certificates: one per mint, traced through the offer, the sale and any burn.
+  // Certificates: one per serial, traced through the offer, the sale (spot or a signed schedule) and the burn.
   const certificates: Certificate[] = [];
-  for (const e of mints) {
-    const serial = e.data.serial;
-    const plant = e.data.plant;
-    const tx = txId(e.data.tx);
-    if (typeof serial !== "number" || typeof plant !== "string" || !plantByName(plant) || !isHour(e.data.hour) || !tx) continue;
-    const meterSeq = num(e.data.seq) ?? -1;
-    const offer = offers.get(serial);
-    const buy = buyBySerial.get(serial);
+  for (const m of minted.values()) {
+    const offer = offers.get(m.serial);
+    const buy = buyBySerial.get(m.serial);
     let sale: Certificate["sale"];
-    if (buy && txId(buy.data.tx)) sale = { tx: buy.data.tx as string, priceUSD: usdNum(buy.data.price) ?? 0 };
-    else {
-      for (const [offerId, w] of waitingByOffer) {
-        const sid = id(w.data.scheduleId);
-        const a = sid ? approved.get(sid) : undefined;
-        if (parseOfferId(offerId)?.serial === serial && sid && a && txId(a.data.tx)) sale = { tx: a.data.tx as string, priceUSD: usdNum(w.data.priceUSD) ?? 0, viaSchedule: sid };
+    if (buy && txId(buy.data.tx)) {
+      const n = serialsOf(buy.data).length || 1;
+      sale = { tx: buy.data.tx as string, priceUSD: offer?.priceUSD ?? (usdNum(buy.data.price) ?? 0) / n };
+    } else {
+      const sid = scheduleBySerial.get(m.serial);
+      const create = sid ? createBySchedule.get(sid) : undefined;
+      const atx = sid ? txId(approved.get(sid)?.data.tx) : undefined;
+      if (sid && create && atx) {
+        const n = serialsOf(create.data).length || 1;
+        sale = { tx: atx, priceUSD: offer?.priceUSD ?? (priceOf(create.data) ?? 0) / n, viaSchedule: sid };
       }
     }
     certificates.push({
-      serial,
-      plant,
-      hour: e.data.hour as string,
-      kWh: typeof e.data.kWh === "string" && KWH.test(e.data.kWh) ? Number(e.data.kWh) : (num(e.data.kWh) ?? 0),
-      meterSeq,
-      readAt: readingBySeq.get(`${plant}:${meterSeq}`)?.at ?? e.at,
-      mintTx: tx,
+      serial: m.serial,
+      plant: m.plant,
+      hour: m.hour,
+      kWh: m.kWh,
+      meterSeq: m.meterSeq,
+      readAt: readingBySeq.get(`${m.plant}:${m.meterSeq}`)?.at ?? m.at,
+      mintTx: m.tx,
       offer: offer ? { offerId: offer.offerId, priceUSD: offer.priceUSD, rule: offer.rule } : undefined,
       sale,
-      burnTx: burnBySerial.get(serial),
+      burnTx: burnBySerial.get(m.serial),
     });
   }
   certificates.sort((a, b) => a.serial - b.serial);

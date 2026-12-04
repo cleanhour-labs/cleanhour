@@ -82,7 +82,7 @@ export function buildSample(): DataSet {
       const offers: OfferView[] = [];
       const rejections: Rejection[] = [];
       if (!complete) {
-        hours.push({ id, date, lagos: h, state: "future", isNow, readings, offers, rejections, decision: { kind: "none" } });
+        hours.push({ id, date, lagos: h, state: "future", isNow, readings, offers, rejections, refused: [], decision: { kind: "none" } });
         continue;
       }
 
@@ -128,11 +128,11 @@ export function buildSample(): DataSet {
       } else {
         const o = sorted[0];
         if (o.priceUSD > left) {
-          decision = { kind: "dirty", why: `cheapest offer ${o.priceUSD.toFixed(6)} USD > remaining budget: dirty hour`, refusedPriceUSD: o.priceUSD };
+          decision = { kind: "dirty", why: `cheapest offer ${o.priceUSD.toFixed(6)} USD > remaining budget: dirty hour`, refusedPriceUSD: o.priceUSD, overBudget: true };
           log("buyer", "buyer", "reject", decidedAt, { offerId: o.offerId, serial: o.serial, price: o.priceUSD.toFixed(6), remaining: left.toFixed(6), reason: "over budget" });
         } else if (o.priceUSD <= RULES.approvalThresholdUSD) {
           const t = tx();
-          decision = { kind: "buy", serial: o.serial, plant: o.plant, kWh: o.kWh, priceUSD: o.priceUSD, tx: t, why: `cheapest of ${sorted.length} offers for ${id}` };
+          decision = { kind: "buy", serial: o.serial, serials: [o.serial], plant: o.plant, kWh: o.kWh, priceUSD: o.priceUSD, tx: t, why: `cheapest of ${sorted.length} offers for ${id}` };
           book.purchasesUSD = round6(book.purchasesUSD + o.priceUSD);
           log("buyer", "buyer", "buy", decidedAt, { serial: o.serial, price: o.priceUSD.toFixed(6), offerId: o.offerId, tx: t });
           sell(o, t);
@@ -142,18 +142,18 @@ export function buildSample(): DataSet {
           book.purchasesUSD = round6(book.purchasesUSD + o.priceUSD);
           log("buyer", "buyer", "schedule.waiting", decidedAt, { scheduleId, serial: o.serial, price: o.priceUSD.toFixed(6), offerId: o.offerId });
           if (isToday) {
-            decision = { kind: "waiting", scheduleId, serial: o.serial, plant: o.plant, kWh: o.kWh, priceUSD: o.priceUSD, why };
+            decision = { kind: "waiting", scheduleId, serial: o.serial, serials: [o.serial], plant: o.plant, kWh: o.kWh, priceUSD: o.priceUSD, why };
           } else {
             const t = tx();
             const approvedAt = new Date(decidedAt.getTime() + 25 * 60_000);
             log("buyer", "buyer", "schedule.approved", approvedAt, { scheduleId, tx: t, by: "human" });
-            decision = { kind: "buy", serial: o.serial, plant: o.plant, kWh: o.kWh, priceUSD: o.priceUSD, tx: t, why, approved: true };
+            decision = { kind: "buy", serial: o.serial, serials: [o.serial], plant: o.plant, kWh: o.kWh, priceUSD: o.priceUSD, tx: t, why, approved: true };
             sell(o, t, scheduleId);
           }
         }
       }
       const state = decision.kind === "buy" ? (decision.plant === "roof-lagos" ? "real" : "bought") : decision.kind === "waiting" ? "waiting" : "dirty";
-      hours.push({ id, date, lagos: h, state, isNow, readings, offers, rejections, decision });
+      hours.push({ id, date, lagos: h, state, isNow, readings, offers, rejections, refused: [], decision });
 
       function sell(o: OfferView, t: string, viaSchedule?: string) {
         const c = certificates.find((x) => x.serial === o.serial);
@@ -162,7 +162,7 @@ export function buildSample(): DataSet {
       }
     }
     book.remainingUSD = round6(book.capUSD - book.purchasesUSD - book.supplyFeesUSD - book.baseCallsUSD);
-    days.push({ date, hours, book });
+    days.push({ date, hours, book, shifts: [] });
   }
 
   return {

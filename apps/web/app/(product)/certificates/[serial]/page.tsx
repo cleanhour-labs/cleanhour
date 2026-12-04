@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Check, Circle } from "lucide-react";
 import { getData } from "@/lib/data";
 import { plantByName } from "@/lib/config";
 import { dayLong, hourRange, lagosClock, lagosOf } from "@/lib/time";
-import { kwh, usd } from "@/lib/view";
-import { SourcePill } from "@/components/source-pill";
-import { ButtonLink, LedgerId, PageTitle, PlantTag } from "@/components/ui";
+import { kwh, price } from "@/lib/view";
+import { nftNow } from "@/lib/mirror";
+import { ButtonLink, EnsName, LedgerId, PageTitle, PlantTag, TextLink } from "@/components/ui";
 
 export async function generateMetadata({ params }: { params: Promise<{ serial: string }> }): Promise<Metadata> {
   return { title: `Certificate ${(await params).serial}` };
@@ -21,116 +19,119 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
   const plant = plantByName(c.plant);
   const l = lagosOf(c.hour);
   const live = data.ids !== null;
-  const ids = data.ids;
+  const meterTopic = data.ids?.meter[c.plant];
+  // The holder right now, from the ledger. A failed read falls back to what the agents' messages say.
+  const now = data.ids ? await nftNow(data.ids.collection, c.serial).catch(() => null) : null;
+  const acc = data.ids?.accounts;
+  const ens = data.ids?.ens;
+  const status: React.ReactNode =
+    now?.deleted || c.burnTx ? (
+      "Retired"
+    ) : now && acc && now.owner === acc.buyer ? (
+      <>Owned by {ens ? <EnsName name={ens.buyer} /> : "dc-lagos"}</>
+    ) : now && acc && now.owner === acc.issuer ? (
+      "Held by the issuer"
+    ) : now && acc && now.owner === acc.seller ? (
+      "Held by the seller"
+    ) : c.sale ? (
+      "Owned by dc-lagos"
+    ) : (
+      "Held by the seller"
+    );
 
-  const steps = [
+  const steps: { done: boolean; title: string; fact: string; ref?: React.ReactNode }[] = [
     {
       done: true,
-      title: "Reading posted",
-      body: `${c.plant} posted ${kwh(c.kWh)} kWh for ${hourRange(l.hour)} to its meter topic. Only the seller's key can post there.`,
+      title: "Reading",
+      fact: `${kwh(c.kWh)} kWh, ${hourRange(l.hour)}`,
       ref: (
         <>
-          Meter message #{c.meterSeq}
-          {ids?.meter[c.plant] ? (
-            <>
-              {" "}
-              on <LedgerId id={ids.meter[c.plant]} kind="topic" live={live} />
-            </>
-          ) : null}
+          meter #{c.meterSeq}
+          {meterTopic ? <> on <LedgerId id={meterTopic} kind="topic" live={live} /></> : null}
         </>
       ),
     },
     {
       done: true,
       title: "Checked and minted",
-      body: `The issuer read the reading itself, checked it against its own weather data for ${plant?.place ?? "the plant"}, and minted certificate #${c.serial}.`,
-      ref: (
-        <>
-          Mint <LedgerId id={c.mintTx} kind="tx" live={live} /> at {lagosClock(c.readAt)}
-        </>
-      ),
+      fact: `at ${lagosClock(c.readAt)}`,
+      ref: <LedgerId id={c.mintTx} kind="tx" live={live} />,
     },
     {
       done: Boolean(c.offer),
       title: "Offered",
-      body: c.offer ? `Offered on the market topic for ${usd(c.offer.priceUSD, 6)} USD, ${c.offer.rule === "scarce" ? "a scarce hour priced at 1.25 times base" : "the base price of 3 USD per MWh"}.` : "Not offered yet.",
-      ref: c.offer ? <span className="num text-[12px] text-muted">{c.offer.offerId}</span> : null,
+      fact: c.offer ? `${price(c.offer.priceUSD)} USD, ${c.offer.rule === "scarce" ? "scarce hour" : "base price"}` : "not yet",
+      ref: c.offer ? <span className="num text-[12px] text-muted">{c.offer.offerId}</span> : undefined,
     },
     {
       done: Boolean(c.sale),
-      title: c.sale?.viaSchedule ? "Bought after a human signed" : "Bought",
-      body: c.sale
-        ? `One atomic transfer: the certificate to the buyer, ${usd(c.sale.priceUSD, 6)} USD from the treasury allowance to the seller.${c.sale.viaSchedule ? " It was above the 1.00 USD cap, so it waited as a scheduled transaction until a person signed." : ""}`
-        : "Still held by the seller.",
-      ref: c.sale ? (
-        <>
-          Sale <LedgerId id={c.sale.tx} kind="tx" live={live} />
-        </>
-      ) : null,
+      title: c.sale?.viaSchedule ? "Bought, signed by a person" : "Bought",
+      fact: c.sale ? `${price(c.sale.priceUSD)} USD, certificate and payment in one transaction` : "held by the seller",
+      ref: c.sale ? <LedgerId id={c.sale.tx} kind="tx" live={live} /> : undefined,
     },
     {
       done: Boolean(c.burnTx),
       title: "Retired",
-      body: c.burnTx ? "Returned with a claim memo and burned, so it cannot be sold or claimed again." : "Not retired yet. The buyer agent does not retire certificates on its own yet.",
-      ref: c.burnTx ? (
-        <>
-          Burn <LedgerId id={c.burnTx} kind="tx" live={live} />
-        </>
-      ) : null,
+      fact: c.burnTx ? "burned with a claim memo" : "not yet",
+      ref: c.burnTx ? <LedgerId id={c.burnTx} kind="tx" live={live} /> : undefined,
     },
   ];
 
   return (
     <>
-      <PageTitle
-        title={`Certificate ${c.serial}`}
-        sub={
-          <span className="flex flex-wrap items-center gap-2">
-            {c.plant} <PlantTag simulated={plant?.simulated ?? true} /> · {dayLong(l.date)}, {hourRange(l.hour)} · {kwh(c.kWh)} kWh
-          </span>
-        }
-        right={<SourcePill source={data.source} />}
-      />
-      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
-        <section className="panel p-5 md:p-7" aria-label="Trace">
-          <ol className="relative">
+      <PageTitle title={`Certificate #${c.serial}`} sub={`${dayLong(l.date)}, ${hourRange(l.hour)}`} />
+      <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
+        <article className="panel relative overflow-hidden p-6 md:p-8" aria-label="The certificate">
+          <span className="absolute inset-x-0 top-0 h-1 bg-green" aria-hidden="true" />
+          <p className="flex items-baseline justify-between gap-3 text-[13px] text-ink-2">
+            <span>Hourly clean energy</span>
+            <span className="num text-[12px]">#{c.serial}</span>
+          </p>
+          <p className="fig mt-8 text-[56px] leading-none font-medium tracking-[-0.03em]">
+            {kwh(c.kWh)}
+            <span className="ml-2 text-[20px] font-normal tracking-normal text-ink-2">kWh</span>
+          </p>
+          <dl className="mt-8 grid grid-cols-2 gap-x-4 gap-y-4 border-t line pt-5 text-[13px]">
+            <Item k="Plant" v={<>{c.plant} <PlantTag simulated={plant?.simulated ?? true} /></>} />
+            <Item k="Source" v={plant ? `${plant.tech === "wind" ? "Wind" : "Solar"}, ${plant.place}` : "Unknown"} />
+            <Item k="Hour, Lagos" v={`${hourRange(l.hour)}`} />
+            <Item k="Day" v={dayLong(l.date)} />
+            <Item k="Zone" v={plant?.zone ?? "NG-LAGOS"} />
+            <Item k="Status" v={status} />
+          </dl>
+          <p className="mt-6 text-[12px] text-muted">Demo attestation, not a registry certificate</p>
+        </article>
+
+        <section className="panel p-6 md:p-8" aria-label="Trace">
+          <h2 className="panel-title mb-5">Trace</h2>
+          <ol>
             {steps.map((s, i) => (
-              <li key={s.title} className="relative grid grid-cols-[32px_1fr] gap-4 pb-7 last:pb-0">
-                {i < steps.length - 1 ? <span className="absolute top-8 left-[15px] h-[calc(100%-28px)] w-px bg-ink/10" aria-hidden="true" /> : null}
-                <span className={`grid size-8 place-items-center rounded-full ${s.done ? "bg-green text-paper" : "border line bg-paper text-muted"}`}>
-                  {s.done ? <Check size={16} strokeWidth={2.25} aria-hidden="true" /> : <Circle size={10} aria-hidden="true" />}
-                </span>
-                <div>
-                  <h2 className={`text-[16px] font-medium ${s.done ? "" : "text-muted"}`}>{s.title}</h2>
-                  <p className="mt-1 text-[14px] leading-6 text-ink-2">{s.body}</p>
-                  {s.ref ? <p className="mt-1.5 text-[13px] text-ink-2">{s.ref}</p> : null}
+              <li key={s.title} className="relative grid grid-cols-[20px_1fr] gap-4 pb-6 last:pb-0">
+                {i < steps.length - 1 ? <span className="absolute top-6 left-[9.5px] h-[calc(100%-20px)] w-px bg-ink/10" aria-hidden="true" /> : null}
+                <span className={`mt-1 size-[12px] translate-x-[4px] rounded-[3px] ${s.done ? "bg-green" : "border line-strong bg-paper"}`} aria-hidden="true" />
+                <div className="min-w-0">
+                  <h3 className={`text-[14px] font-medium ${s.done ? "" : "text-muted"}`}>{s.title}</h3>
+                  <p className="mt-0.5 text-[13px] text-ink-2">{s.fact}</p>
+                  {s.ref ? <p className="mt-1 text-[12px]">{s.ref}</p> : null}
                 </div>
               </li>
             ))}
           </ol>
-        </section>
-        <aside className="space-y-4">
-          <section className="rounded-[var(--radius-panel)] bg-ink p-6 text-paper">
-            <p className="text-[13px] text-paper/60">The claim</p>
-            <p className="mt-2 font-display text-[24px] leading-8 font-semibold">
-              {kwh(c.kWh)} kWh of {plant?.tech ?? "clean"} power, made {hourRange(l.hour)} Lagos on {dayLong(l.date)}
-            </p>
-            <p className="mt-3 text-[13px] leading-5 text-paper/70">A demo attestation, not an accredited registry certificate.</p>
-          </section>
-          {!live ? (
-            <p className="rounded-2xl bg-sunk p-4 text-[13px] leading-5 text-ink-2">
-              These ids are sample ids, so they do not open HashScan. On testnet each step links to its transaction.
-            </p>
-          ) : null}
-          <div className="flex flex-wrap gap-2">
+          <div className="mt-6 flex flex-wrap items-center gap-4 border-t line pt-5">
             <ButtonLink href={`/hours?h=${c.hour}`} variant="quiet">Open the hour</ButtonLink>
-            <ButtonLink href="/certificates" variant="quiet">All certificates</ButtonLink>
+            <TextLink href="/audit">Audit messages</TextLink>
           </div>
-          <Link href="/audit" className="block text-[13px] text-ink-2 underline decoration-ink/30 underline-offset-4">
-            See the raw audit messages
-          </Link>
-        </aside>
+        </section>
       </div>
     </>
+  );
+}
+
+function Item({ k, v }: { k: string; v: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-[12px] text-muted">{k}</dt>
+      <dd className="mt-1">{v}</dd>
+    </div>
   );
 }

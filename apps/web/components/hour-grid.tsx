@@ -21,7 +21,7 @@ export function WeekGrid({ days, selected }: { days: Day[]; selected?: string })
   return (
     <>
       <div className="hidden md:block">
-        <div className="grid gap-[5px]" style={{ gridTemplateColumns: "72px repeat(24, minmax(0, 1fr))" }}>
+        <div className="grid gap-1" style={{ gridTemplateColumns: "64px repeat(24, minmax(0, 1fr))" }}>
           <span />
           {Array.from({ length: 24 }, (_, i) => (
             <span key={i} className="num pb-1 text-center text-[11px] text-muted">
@@ -32,14 +32,14 @@ export function WeekGrid({ days, selected }: { days: Day[]; selected?: string })
             const t = tally(d.hours);
             return (
               <Row key={d.date}>
-                <span className="pr-2 leading-tight">
-                  <span className="block text-[13px] font-medium">{dayShort(d.date)}</span>
+                <span className="self-center pr-2 leading-tight">
+                  <span className="block text-[13px]">{dayShort(d.date)}</span>
                   <span className="num block text-[11px] text-muted">
-                    {t.clean} of {t.decided}
+                    {t.clean}/{t.decided}
                   </span>
                 </span>
                 {d.hours.map((h) => (
-                  <span key={h.id} className={selected === h.id ? "rounded-[8px] ring-2 ring-ink ring-offset-2 ring-offset-surface" : undefined}>
+                  <span key={h.id} className={selected === h.id ? "rounded-[8px] ring-2 ring-ink ring-offset-1 ring-offset-surface" : undefined}>
                     <HourCell h={h} />
                   </span>
                 ))}
@@ -78,10 +78,10 @@ const KEY: HourState[] = ["real", "bought", "waiting", "dirty", "future"];
 
 export function GridKey({ counts }: { counts: Record<HourState, number> }) {
   return (
-    <ul className="flex flex-wrap gap-x-5 gap-y-2 text-[13px] text-ink-2">
+    <ul className="flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-ink-2">
       {KEY.map((s) => (
         <li key={s} className="flex items-center gap-2">
-          <span className={`cell cell-${s} size-3.5`} aria-hidden="true" />
+          <span className={`cell cell-${s} size-3`} style={{ borderRadius: 3 }} aria-hidden="true" />
           {STATE_LABEL[s]}
           <span className="num text-[12px] text-muted">{counts[s]}</span>
         </li>

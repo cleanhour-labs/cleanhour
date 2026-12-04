@@ -21,7 +21,7 @@ export function Meter({ value, className = "" }: { value: string; className?: st
           </span>
         ) : (
           <span key={`s${key}`} aria-hidden="true">
-            {c}
+            {c === " " ? " " : c}
           </span>
         );
       })}

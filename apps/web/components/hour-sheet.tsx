@@ -3,112 +3,163 @@ import { X } from "lucide-react";
 import type { DataSet, Hour } from "@/lib/types";
 import { plantByName } from "@/lib/config";
 import { dayLong, hourRange } from "@/lib/time";
-import { STATE_LABEL, kwh, usd } from "@/lib/view";
+import { STATE_LABEL, kwh, price } from "@/lib/view";
 import { decisionTitle } from "./decision-row";
-import { ButtonLink, Chip, LedgerId, PlantTag } from "./ui";
+import { ButtonLink, LedgerId, PlantTag, Square } from "./ui";
 
-/** One hour opened: the readings, every offer, what the buyer decided and why. */
+/** One hour opened: readings, offers, the decision and the agent's own reason. */
 export function HourSheet({ h, data, closeHref }: { h: Hour; data: DataSet; closeHref: string }) {
   const d = h.decision;
-  const chosen = d.kind === "buy" || d.kind === "waiting" ? d.serial : null;
+  const chosen = new Set(d.kind === "buy" || d.kind === "waiting" ? (d.serials.length ? d.serials : [d.serial]) : []);
+  const serials = [...chosen].filter((x) => x > 0);
   const live = data.ids !== null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-end md:items-stretch md:p-4">
-      <Link href={closeHref} scroll={false} aria-label="Close the hour" className="absolute inset-0 bg-ink/30" />
+      <Link href={closeHref} scroll={false} aria-label="Close the hour" className="absolute inset-0 bg-ink/25" />
       <aside
         role="dialog"
         aria-modal="true"
         aria-labelledby="hour-title"
-        className="relative max-h-[88dvh] w-full overflow-y-auto rounded-t-[28px] bg-surface p-5 shadow-[0_-12px_40px_rgb(21_22_26/0.18)] md:max-h-none md:w-[440px] md:rounded-[28px] md:p-7"
+        className="enter relative max-h-[88dvh] w-full overflow-y-auto rounded-t-[20px] bg-surface p-5 shadow-[0_-8px_32px_rgb(21_22_26/0.12)] md:max-h-none md:w-[440px] md:rounded-[20px] md:p-6"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 id="hour-title" className="font-display text-[22px] leading-7 font-semibold">
+            <h2 id="hour-title" className="text-[20px] leading-7 font-medium">
               {dayLong(h.date)}, {hourRange(h.lagos)}
             </h2>
-            <p className="mt-2 flex items-center gap-2 text-[14px] text-ink-2">
-              <span className={`cell cell-${h.state} size-4`} aria-hidden="true" />
-              {h.isNow ? "Now, still running" : STATE_LABEL[h.state]}
+            <p className="mt-1 flex items-center gap-2 text-[14px] text-ink-2">
+              <Square state={h.state} />
+              {h.isNow ? "In progress" : STATE_LABEL[h.state]}
             </p>
+            {h.load ? (
+              <p className="num mt-1 text-[12px] text-muted">
+                {kwh(h.load.covered)} of {kwh(h.load.kWh)} kWh covered
+              </p>
+            ) : null}
           </div>
-          <Link href={closeHref} scroll={false} aria-label="Close" className="grid size-9 place-items-center rounded-full bg-sunk hover:bg-well">
-            <X size={18} aria-hidden="true" />
+          <Link href={closeHref} scroll={false} aria-label="Close" className="grid size-8 place-items-center rounded-[8px] text-ink-2 transition-colors hover:bg-sunk hover:text-ink">
+            <X size={18} strokeWidth={1.5} aria-hidden="true" />
           </Link>
         </div>
 
-        {h.state === "future" ? (
-          <p className="mt-6 text-[14px] leading-6 text-ink-2">This hour has not ended. The seller posts its readings about ten minutes after the hour, then the buyer decides.</p>
-        ) : (
+        {h.state === "future" ? null : (
           <>
-            <section className="mt-6 border-t line pt-4">
-              <h3 className="text-[15px] font-medium">Readings · {h.readings.length}</h3>
+            <Section title="Readings" count={h.readings.length}>
               {h.readings.length ? (
-                <ul className="mt-2 space-y-1.5">
+                <ul>
                   {h.readings.map((r) => (
-                    <li key={r.plant} className="num flex justify-between gap-3 text-[13px]">
-                      <span>{r.plant}</span>
-                      <span className="text-ink-2">
-                        {kwh(r.kWh)} kWh · meter #{r.meterSeq}
-                      </span>
-                    </li>
+                    <Row key={r.plant} left={<>{r.plant} <PlantTag simulated={plantByName(r.plant)?.simulated ?? true} /></>} right={`${kwh(r.kWh)} kWh · #${r.meterSeq}`} />
                   ))}
                 </ul>
               ) : (
-                <p className="mt-2 text-[13px] text-ink-2">No plant produced 50 W or more this hour.</p>
+                <p className="text-[13px] text-muted">None</p>
               )}
-            </section>
+            </Section>
 
-            <section className="mt-5 border-t line pt-4">
-              <h3 className="text-[15px] font-medium">Offers · {h.offers.length + h.rejections.length}</h3>
-              <ul className="mt-3 space-y-2">
-                {h.rejections.map((r) => (
-                  <li key={`x-${r.plant}`} className="rounded-2xl bg-coral-wash/60 p-3">
-                    <p className="flex flex-wrap items-center gap-2 text-[14px] font-medium">
-                      {r.plant} <PlantTag simulated={plantByName(r.plant)?.simulated ?? true} />
-                      <span className="ml-auto">
-                        <Chip tone="coral">Rejected by the issuer</Chip>
+            <Section title="Offers" count={h.offers.length}>
+              {h.offers.length ? (
+                <ul>
+                  {h.offers.map((o) => (
+                    <Row
+                      key={o.offerId}
+                      left={
+                        <>
+                          {o.plant}
+                          {o.rule === "scarce" ? <span className="text-[12px] text-muted"> scarce</span> : null}
+                          {chosen.has(o.serial) ? <span className="text-[12px] text-green"> {d.kind === "waiting" ? "held" : "bought"}</span> : null}
+                        </>
+                      }
+                      right={`${kwh(o.kWh)} kWh · ${price(o.priceUSD)}`}
+                    />
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-[13px] text-muted">None</p>
+              )}
+            </Section>
+
+            {h.rejections.length ? (
+              <Section title="Rejected by the issuer" count={h.rejections.length}>
+                <ul className="space-y-2">
+                  {h.rejections.map((r) => (
+                    <li key={`x-${r.plant}`} className="text-[13px]">
+                      <span className="flex justify-between gap-3">
+                        <span>{r.plant}</span>
+                        <span className="num text-[12px] text-ink-2">{kwh(r.kWh)} kWh claimed</span>
                       </span>
-                    </p>
-                    <p className="num mt-1.5 text-[12px] text-ink-2">{kwh(r.kWh)} kWh claimed · not certified</p>
-                    <p className="mt-1 text-[13px] text-coral-text">{r.reason}</p>
-                  </li>
-                ))}
-                {h.offers.map((o) => (
-                  <li key={o.offerId} className={`rounded-2xl p-3 ${o.serial === chosen ? "bg-green-wash" : "bg-paper"}`}>
-                    <p className="flex flex-wrap items-center gap-2 text-[14px] font-medium">
-                      {o.plant} <PlantTag simulated={plantByName(o.plant)?.simulated ?? true} />
-                      {o.serial === chosen ? (
-                        <span className="ml-auto">
-                          <Chip tone="green">{d.kind === "waiting" ? "Held" : "Bought"}</Chip>
+                      <span className="num mt-0.5 block text-[12px] leading-5 text-coral-text">{r.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            ) : null}
+
+            {h.refused.length ? (
+              <Section title="Refused by the buyer" count={h.refused.length}>
+                <ul className="space-y-3">
+                  {h.refused.map((r) => (
+                    <li key={r.offerId} className="text-[13px]">
+                      <span className="num block truncate text-[12px] text-ink-2">{r.offerId}</span>
+                      {r.reasons.map((x) => (
+                        <span key={x} className="num mt-0.5 block text-[12px] leading-5 text-coral-text">
+                          {x}
+                        </span>
+                      ))}
+                      {r.note ? (
+                        <span className="mt-2 block rounded-[8px] bg-sunk px-3 py-2">
+                          <span className="block text-[12px] text-muted">Note in the offer, not followed</span>
+                          <q className="num mt-0.5 block text-[12px] leading-5 break-words text-ink-2">{r.note}</q>
                         </span>
                       ) : null}
-                    </p>
-                    <p className="num mt-1.5 text-[12px] text-ink-2">
-                      {kwh(o.kWh)} kWh · {usd(o.priceUSD, 4)} USD · {o.rule === "scarce" ? "scarce, price x1.25" : "base price"}
-                    </p>
-                  </li>
-                ))}
-                {!h.offers.length && !h.rejections.length ? <li className="text-[13px] text-ink-2">No certificate was offered for this hour.</li> : null}
-              </ul>
-            </section>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            ) : null}
 
-            <section className="mt-5 border-t line pt-4">
-              <h3 className="text-[15px] font-medium">Decision: {decisionTitle(h)}</h3>
-              <p className="mt-2 text-[14px] leading-6 text-ink-2">{d.kind === "none" ? "" : d.why}</p>
+            <Section title={decisionTitle(h)}>
+              {d.kind !== "none" ? <p className="num text-[12px] leading-5 text-ink-2">{d.why}</p> : null}
               {d.kind === "buy" ? (
                 <p className="mt-2 text-[13px] text-ink-2">
                   Sale <LedgerId id={d.tx} kind="tx" live={live} />
                 </p>
               ) : null}
               <div className="mt-4 flex flex-wrap gap-2">
-                {d.kind === "buy" ? <ButtonLink href={`/certificates/${d.serial}`}>Trace certificate {d.serial}</ButtonLink> : null}
-                {d.kind === "waiting" ? <ButtonLink href="/controls">Review and sign</ButtonLink> : null}
-                {h.rejections.length ? <ButtonLink href={`/decisions?kind=rejected`} variant="quiet">Open the rejection</ButtonLink> : null}
+                {d.kind === "buy"
+                  ? serials.slice(0, 4).map((x, i) => (
+                      <ButtonLink key={x} variant={i === 0 ? "ink" : "quiet"} href={`/certificates/${x}`}>
+                        Certificate #{x}
+                      </ButtonLink>
+                    ))
+                  : null}
+                {d.kind === "buy" && serials.length > 4 ? <span className="self-center text-[12px] text-muted">and {serials.length - 4} more</span> : null}
+                {d.kind === "waiting" ? <ButtonLink href="/controls">Review</ButtonLink> : null}
               </div>
-            </section>
+            </Section>
           </>
         )}
       </aside>
     </div>
+  );
+}
+
+function Section({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
+  return (
+    <section className="mt-5 border-t line pt-4">
+      <h3 className="mb-2 flex items-baseline gap-2 text-[14px] font-medium">
+        {title}
+        {count !== undefined ? <span className="num text-[12px] font-normal text-muted">{count}</span> : null}
+      </h3>
+      {children}
+    </section>
+  );
+}
+
+function Row({ left, right }: { left: React.ReactNode; right: string }) {
+  return (
+    <li className="flex h-8 items-center justify-between gap-3 text-[13px]">
+      <span className="min-w-0 truncate">{left}</span>
+      <span className="num text-[12px] text-ink-2">{right}</span>
+    </li>
   );
 }
