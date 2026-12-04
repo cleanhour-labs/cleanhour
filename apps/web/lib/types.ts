@@ -103,4 +103,6 @@ export interface DataSet {
   audit: AuditEntry[];
   certificates: Certificate[];
   ids: Ids | null; // null for sample data: sample ids must never link to HashScan
+  /** Set when testnet was asked for but could not be read, so the screens say why they show sample data. */
+  notice?: string;
 }

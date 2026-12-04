@@ -40,6 +40,7 @@ export async function Shell({ children }: { children: React.ReactNode }) {
           </header>
           <main className="px-4 pt-6 pb-12 md:px-7 lg:px-10 lg:pt-8">{children}</main>
           <footer className="px-4 pb-32 text-[13px] leading-5 text-muted md:px-7 lg:px-10">
+            {data.notice ? <span className="mb-2 block text-coral-text">{data.notice}</span> : null}
             {data.source === "sample"
               ? "Sample data. Every figure here is built by the agents' own rules from invented weather, so nothing on this screen happened on Hedera. "
               : "Read from Hedera testnet mirror nodes. "}

@@ -81,6 +81,7 @@ export default async function Landing() {
         <footer className="flex flex-wrap items-center gap-3 border-t line pt-5 pb-8 text-[13px] text-muted">
           <SourcePill source={data.source} />
           <span>{SIMULATED_NOTE}</span>
+          {data.notice ? <span className="w-full text-coral-text">{data.notice}</span> : null}
         </footer>
       </div>
     </>
