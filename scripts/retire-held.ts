@@ -5,7 +5,7 @@ import { Buyer } from "../apps/buyer/src/agent.ts";
 
 const st = loadState();
 try {
-  const n = await new Buyer(new MarketReader({ seller: st.accounts.seller!, buyer: st.accounts.buyer! })).retireHeld();
+  const n = await new Buyer(new MarketReader({ seller: st.accounts.seller!, buyer: st.accounts.buyer!, battery: st.accounts.battery })).retireHeld();
   console.log(`retired ${n} certificate(s)`);
 } catch (e) {
   console.error(`retire-held failed: ${(e as Error).message}`);

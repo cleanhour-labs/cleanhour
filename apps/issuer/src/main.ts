@@ -4,6 +4,8 @@ import { paymentMiddleware } from "@x402/express";
 import {
   LAGOS_ZONE,
   ROOT,
+  isStorage,
+  zoneOf,
   audit,
   collection,
   hbarCost,
@@ -30,13 +32,14 @@ import { weather } from "@cleanhour/energy";
 import { MarketReader, parseSupplyQuery, supplyView, type Offer } from "@cleanhour/market";
 import path from "node:path";
 import { decideItem, parseIssueRequest, type IssueDeps, type ItemResult } from "./issue.ts";
+import { charge, discharge, parseChargeRequest, parseDischargeRequest, StorageRefused, storageState } from "./storage.ts";
 
 const issuer = party("issuer");
 const auditTopic = loadState().topics.audit.issuer!;
 const fee = toUnits(cfg.issuanceFeeUSD);
 const supplyFee = toUnits(cfg.supplyFeeUSD);
 const st = loadState();
-const marketReader = new MarketReader({ seller: st.accounts.seller!, buyer: st.accounts.buyer! });
+const marketReader = new MarketReader({ seller: st.accounts.seller!, buyer: st.accounts.buyer!, battery: st.accounts.battery });
 const cacheDir = path.join(ROOT, "state", "weather");
 
 const deps: IssueDeps = {
@@ -97,12 +100,38 @@ app.post("/issue", (req, res, next) => {
   }
   next();
 });
+// Storage bodies are validated before payment too.
+for (const [route, parse] of [["/storage/charge", parseChargeRequest], ["/storage/discharge", parseDischargeRequest]] as const) {
+  app.post(route, (req, res, next) => {
+    const p = parse(req.body);
+    if (typeof p === "string") {
+      res.status(400).json({ error: p });
+      return;
+    }
+    next();
+  });
+}
+app.get("/storage/state", (req, res) => {
+  const plant = String(req.query.plant ?? "");
+  if (!cfg.storage[plant]) return void res.status(400).json({ error: "unknown storage plant" });
+  res.json(storageState(plant));
+});
 app.use(
   paymentMiddleware(
     {
       "GET /supply": {
         accepts: usdPrice(supplyFee, issuer.id.toString()),
         description: "Cleanhour supply feed: checked, unsold certificates by hour in a grid zone, with offer IDs. Demo attestations.",
+        mimeType: "application/json",
+      },
+      "POST /storage/charge": {
+        accepts: usdPrice(fee, issuer.id.toString()),
+        description: "Cleanhour storage: retire certificates into a battery's state of charge (the issuer's ledger).",
+        mimeType: "application/json",
+      },
+      "POST /storage/discharge": {
+        accepts: usdPrice(fee, issuer.id.toString()),
+        description: "Cleanhour storage: mint discharge certificates within the battery's state of charge.",
         mimeType: "application/json",
       },
       "POST /issue": {
@@ -147,6 +176,27 @@ app.post("/issue", async (req, res) => {
   }
 });
 
+app.post("/storage/charge", async (req, res) => {
+  const p = parseChargeRequest(req.body) as { plant: string; serials: number[] };
+  try {
+    res.json(await serial(() => charge(p.plant, p.serials)));
+  } catch (e) {
+    if (e instanceof StorageRefused) return void res.json({ refused: true, reason: e.message }); // fee kept, like a rejected reading
+    console.error("storage charge failed:", (e as Error).message);
+    res.status(503).json({ error: "storage temporarily unavailable; retry" });
+  }
+});
+app.post("/storage/discharge", async (req, res) => {
+  const p = parseDischargeRequest(req.body) as { plant: string; hour: string; kWh: string };
+  try {
+    res.json(await serial(() => discharge(p.plant, p.hour, p.kWh)));
+  } catch (e) {
+    if (e instanceof StorageRefused) return void res.json({ refused: true, reason: e.message });
+    console.error("storage discharge failed:", (e as Error).message);
+    res.status(503).json({ error: "storage temporarily unavailable; retry" });
+  }
+});
+
 app.get("/supply", async (req, res) => {
   const q = parseSupplyQuery(req.query as Record<string, unknown>, LAGOS_ZONE, market.supplyMaxHours, new Date()) as { from: string; to: string };
   try {
@@ -155,9 +205,9 @@ app.get("/supply", async (req, res) => {
     const hours = supplyView({
       nfts: await mirror.allNfts(collection()),
       offers,
-      seller: st.accounts.seller!,
+      sellerOf: (p) => (isStorage(p) ? st.accounts.battery : st.accounts.seller),
       zone: LAGOS_ZONE,
-      plantZone: (p) => cfg.plants[p]?.zone,
+      plantZone: zoneOf,
       from: q.from,
       to: q.to,
       now: new Date(),

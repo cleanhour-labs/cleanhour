@@ -3,7 +3,7 @@ import { Hbar, NftId, TokenId, TokenMintTransaction, TransferTransaction } from 
 /** Cap per certificate for a mint (measured ~0.4 HBAR each at Dec 2026 prices; 2x headroom). */
 const MINT_MAX_FEE_HBAR_PER_NFT = 1;
 import { cfg, hts, link } from "./config.ts";
-import { collection, party } from "./client.ts";
+import { collection, party, type Party } from "./client.ts";
 import { allNfts } from "./mirror.ts";
 import { audit } from "./audit.ts";
 import { loadLedger, loadState, saveLedger, type Ledger, type LedgerEntry } from "./state.ts";
@@ -98,8 +98,8 @@ export interface MintResult {
  * re-run mints only missing chunks. `pending` entries are written BEFORE each mint; a re-run that finds
  * them checks the mirror for those chunks first. HTS limits: <= 10 per mint, <= 10 NFTs per transfer.
  */
-export async function mintCertificate(plant: string, hour: string, kWh: string, seq: number, now = new Date()): Promise<MintResult> {
-  if (!cfg.plants[plant]) throw new IssueRefused(`unknown plant "${plant}"`);
+export async function mintCertificate(plant: string, hour: string, kWh: string, seq: number, now = new Date(), to?: Party): Promise<MintResult> {
+  if (!cfg.plants[plant] && !cfg.storage[plant]) throw new IssueRefused(`unknown plant "${plant}"`);
   const chunks = chunkKwh(kWh);
   const metas = chunks.map((c, n) => certificateMetadata(plant, hour, c, seq, n));
   if (!isComplete(hour, now)) throw new IssueRefused(`hour ${hour} is not complete yet`);
@@ -120,7 +120,7 @@ export async function mintCertificate(plant: string, hour: string, kWh: string, 
   }
 
   const issuer = party("issuer");
-  const seller = party("seller");
+  const seller = to ?? party("seller"); // storage certificates go to the battery
   const col = collection();
   const topic = loadState().topics.audit.issuer!;
   const mintTxs: string[] = [];

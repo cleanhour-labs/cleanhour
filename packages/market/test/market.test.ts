@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { assemble, bundleId, liveOffers, offerId, parseMarket, parseSupplyQuery, priceOffer, supplyView, type Offer } from "../src/index.ts";
 
-const parties = { seller: "0.0.100", buyer: "0.0.200" };
+const parties = { seller: "0.0.100", buyer: "0.0.200", battery: "0.0.300" };
 const offer: Offer = {
   v: 1,
   type: "offer",
@@ -25,6 +25,13 @@ describe("market messages", () => {
   const accept = { v: 1, type: "accept", bundle: bundleId([offer.offerId]), offerIds: [offer.offerId], mode: "spot", buyer: "0.0.200", payer: "0.0.300" };
   it("parses a bundle accept from the buyer", () => expect(parseMarket(J(accept), "0.0.200", parties)).toMatchObject({ bundle: accept.bundle, offerIds: [offer.offerId] }));
   it("drops an accept posted by the seller", () => expect(parseMarket(J(accept), "0.0.100", parties)).toBeNull());
+  it("the battery may accept (it buys charge) and offer storage, but never generation", () => {
+    expect(parseMarket(J(accept), "0.0.300", parties)?.type).toBe("accept");
+    expect(parseMarket(J(offer), "0.0.300", parties)).toBeNull(); // roof offer from the battery
+    const storage = { ...offer, offerId: offerId("battery-sim", "2026-12-03T18Z", 40), plant: "battery-sim", hour: "2026-12-03T18Z", serial: 40, rule: "storage" };
+    expect(parseMarket(J(storage), "0.0.300", parties)?.type).toBe("offer");
+    expect(parseMarket(J(storage), "0.0.100", parties)).toBeNull(); // storage offer from the seller
+  });
   it("drops an accept whose bundle id doesn't match its offers, or with more than 10 offers", () => {
     expect(parseMarket(J({ ...accept, bundle: "b0000000000000000" }), "0.0.200", parties)).toBeNull();
     const ids = Array.from({ length: 11 }, (_, i) => offerId("wind-sim", "2026-12-03T10Z", i + 1));
@@ -87,7 +94,7 @@ describe("seller pricing rule", () => {
 describe("supply view", () => {
   const now = new Date("2026-12-04T12:00:00Z");
   const nft = (serial: number, md: string, owner: string | null = "0.0.100", deleted = false) => ({ serial, owner, deleted, metadata: md });
-  const base = { seller: "0.0.100", zone: "NG-LAGOS", plantZone: () => "NG-LAGOS", from: "2026-12-03T00Z", to: "2026-12-03T23Z", now };
+  const base = { sellerOf: () => "0.0.100", zone: "NG-LAGOS", plantZone: () => "NG-LAGOS", from: "2026-12-03T00Z", to: "2026-12-03T23Z", now };
   it("lists held certificates with a matching live offer", () => {
     const v = supplyView({ ...base, nfts: [nft(7, "roof-lagos:2026-12-03T10Z:0.207kWh:12")], offers: [offer] });
     expect(v).toEqual([{ hour: "2026-12-03T10Z", items: [expect.objectContaining({ serial: 7, offerId: offer.offerId, meterSeq: 12 })] }]);

@@ -4,7 +4,7 @@ import { loadState, mirror, type Party } from "@cleanhour/hedera";
 
 type MirrorTopicMessage = mirror.MirrorTopicMessage;
 const b64 = mirror.b64;
-import { parseMarket, type MarketMsg, type Sender } from "./messages.ts";
+import { parseMarket, roleOf, type MarketMsg, type Sender } from "./messages.ts";
 
 export function marketTopic(): string {
   const t = loadState().topics.market;
@@ -26,6 +26,7 @@ export interface Received {
   seq: number;
   at: string; // consensus timestamp
   msg: MarketMsg;
+  from: Sender; // the agent whose account paid for the message (not a claimed field)
 }
 
 /** Group chunks, keep the first chunk's payer and the last chunk's sequence number. Pure. */
@@ -60,7 +61,7 @@ export class MarketReader {
   private pending: MirrorTopicMessage[] = []; // chunks of a message not yet complete
   readonly all: Received[] = [];
   dropped = 0;
-  constructor(private parties: Record<Sender, string>) {}
+  constructor(private parties: Partial<Record<Sender, string>>) {}
 
   async poll(): Promise<Received[]> {
     const fresh = await mirror.topicMessagesAfter(marketTopic(), this.after, 10);
@@ -75,7 +76,7 @@ export class MarketReader {
         this.dropped++;
         continue;
       }
-      out.push({ seq: a.seq, at: a.at, msg });
+      out.push({ seq: a.seq, at: a.at, msg, from: roleOf(a.payer, this.parties)! });
     }
     this.all.push(...out);
     return out;

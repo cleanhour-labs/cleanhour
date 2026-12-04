@@ -1,0 +1,20 @@
+{
+  "name": "@cleanhour/battery",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@cleanhour/energy": "workspace:*",
+    "@cleanhour/hedera": "workspace:*",
+    "@cleanhour/market": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

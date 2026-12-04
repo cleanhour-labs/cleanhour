@@ -12,7 +12,7 @@ import {
   type TransactionReceipt,
 } from "@hiero-ledger/sdk";
 import { collection, party, statusOf, usdToken, type Party } from "./client.ts";
-import { allowance, nft, waitFor } from "./mirror.ts";
+import { allowance, nft, tokenBalance, waitFor } from "./mirror.ts";
 import { audit } from "./audit.ts";
 import { loadState } from "./state.ts";
 import { fromUnits } from "./money.ts";
@@ -50,8 +50,10 @@ export function buildSaleTx(t: SaleTerms, ids: SaleIds): TransferTransaction {
   if (!t.serials.length || t.serials.length > hts.maxNftTransfersPerTx) throw new Error(`a sale carries 1..${hts.maxNftTransfersPerTx} certificates`);
   let tx = new TransferTransaction();
   for (const serial of t.serials) tx = tx.addNftTransfer(new NftId(TokenId.fromString(ids.collection), serial), t.seller, t.buyer);
+  // The payer leg spends an allowance when someone else pays (treasury → buyer); a buyer paying from its own
+  // balance (the battery) is a plain transfer it signs itself.
+  tx = t.payer === t.buyer ? tx.addTokenTransfer(ids.usd, t.payer, -t.priceUnits) : tx.addApprovedTokenTransfer(ids.usd, t.payer, -t.priceUnits);
   return tx
-    .addApprovedTokenTransfer(ids.usd, t.payer, -t.priceUnits)
     .addTokenTransfer(ids.usd, t.seller, t.priceUnits)
     .setTransactionId(TransactionId.generate(AccountId.fromString(t.buyer)))
     .setTransactionValidDuration(market.saleValidSeconds) // stale bytes can't be replayed
@@ -62,8 +64,8 @@ export function buildSaleTx(t: SaleTerms, ids: SaleIds): TransferTransaction {
 const ids = (): SaleIds => ({ collection: collection(), usd: usdToken() });
 
 /** Seller side: frozen, seller-signed bytes to hand to the buyer. */
-export async function offerSale(t: SaleTerms): Promise<Uint8Array> {
-  const seller = party("seller");
+export async function offerSale(t: SaleTerms, as: Party = party("seller")): Promise<Uint8Array> {
+  const seller = as;
   const tx = buildSaleTx(t, ids()).freezeWith(seller.client);
   await tx.sign(seller.key);
   return tx.toBytes();
@@ -87,7 +89,7 @@ export function verifyOffer(bytes: Uint8Array, t: SaleTerms, ids: SaleIds, now =
   if (validSec > market.saleValidSeconds) fail(`valid for ${validSec} s, more than ${market.saleValidSeconds} s`);
   if (start + validSec * 1000 <= now.getTime()) fail("expired");
   if (start > now.getTime() + 30_000) fail("valid start in the future");
-  checkSaleLegs(tt, t, ids, true);
+  checkSaleLegs(tt, t, ids, t.payer !== t.buyer);
   return tt;
 }
 
@@ -140,24 +142,24 @@ export async function submitSigned(tx: Transaction, client: Client): Promise<{ t
   }
 }
 
-export function auditTopic(owner: "issuer" | "seller" | "buyer"): string {
+export function auditTopic(owner: "issuer" | "seller" | "buyer" | "battery"): string {
   const t = loadState().topics.audit[owner];
   if (!t) throw new Error(`no ${owner} audit topic (run setup)`);
   return t;
 }
 
 /** Buyer side: verify, pre-check on the mirror (refuse if unsure), sign, submit, audit. */
-export async function acceptSale(bytes: Uint8Array, t: SaleTerms, extra: Record<string, unknown> = {}): Promise<string> {
-  const buyer: Party = party("buyer");
+export async function acceptSale(bytes: Uint8Array, t: SaleTerms, extra: Record<string, unknown> = {}, as: Party = party("buyer"), topic = auditTopic("buyer")): Promise<string> {
+  const buyer: Party = as;
   const i = ids();
   const tx = verifyOffer(bytes, t, i);
   for (const serial of t.serials) {
     const owner = await waitFor(() => nft(i.collection, serial), (n) => n?.owner === t.seller, 5);
     if (owner?.owner !== t.seller) throw new OfferMismatch(`certificate ${serial} is not held by the seller`);
   }
-  const { remaining } = await allowance(t.payer, t.buyer, i.usd);
+  const remaining = t.payer === t.buyer ? await tokenBalance(t.payer, i.usd) : (await allowance(t.payer, t.buyer, i.usd)).remaining;
   if (remaining < t.priceUnits) {
-    await audit(auditTopic("buyer"), buyer, "buyer", "reject", `reject:budget:${t.ref}`, {
+    await audit(topic, buyer, as.role, "reject", `reject:budget:${t.ref}`, {
       serials: t.serials,
       price: fromUnits(t.priceUnits),
       remaining: fromUnits(remaining),
@@ -167,7 +169,7 @@ export async function acceptSale(bytes: Uint8Array, t: SaleTerms, extra: Record<
   }
   await tx.sign(buyer.key);
   const { txId } = await submitSigned(tx, buyer.client);
-  await audit(auditTopic("buyer"), buyer, "buyer", "buy", `buy:${txId}`, {
+  await audit(topic, buyer, as.role, "buy", `buy:${txId}`, {
     serials: t.serials,
     seller: t.seller,
     price: fromUnits(t.priceUnits),

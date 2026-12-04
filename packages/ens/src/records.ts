@@ -15,6 +15,7 @@ export const AGENT_OF: Record<Subname, AgentRole> = {
   "roof-lagos": "seller",
   "solar-sim": "seller",
   "wind-sim": "seller",
+  battery: "battery",
 };
 
 /** The agent's Hedera ECDSA key as an EVM account (for the ENSIP-28 consent). Never printed. */
@@ -52,6 +53,7 @@ function context(sub: Subname): string {
     "roof-lagos": { ...base, role: "seller", does: "A real 6 kW rooftop in Lagos (location rounded). Posts hourly readings to its meter topic and sells certificates on the market topic.", note: demo },
     "solar-sim": { ...base, role: "seller", does: "Simulated 2 MW solar farm at Epe, driven by real Open-Meteo weather. Can be run dishonestly to test the checks.", note: demo },
     "wind-sim": { ...base, role: "seller", does: "Simulated offshore wind farm near Lagos, driven by real Open-Meteo wind at 80 m.", note: demo },
+    battery: { ...base, role: "storage", does: "Simulated battery: buys midday certificates, which the issuer retires into its state of charge; sells storage-discharge certificates in the evening, minted only within what it physically holds (the issuer's ledger).", note: demo },
   };
   if (sub === "solar-sim" || sub === "wind-sim") {
     const kw = cfg.plants[sub].capacityKw;
@@ -84,6 +86,19 @@ export async function desiredRecords(sub: Subname, fullName: string, now = new D
     });
   }
   // The front end can discover everything from issuer.<name>.eth: collection, USD token and topics.
+  if (sub === "battery") {
+    const b = cfg.storage["battery-sim"];
+    Object.assign(text, {
+      "grid-zone": b.zone,
+      tech: "storage",
+      "capacity-kwh": String(b.capacityKwh),
+      "max-kw": String(b.maxKw),
+      efficiency: String(b.efficiency),
+      lat: b.lat.toFixed(2),
+      lon: b.lon.toFixed(2),
+      place: b.place,
+    });
+  }
   if (sub === "issuer")
     Object.assign(text, {
       "market-topic": st.topics.market ?? "",

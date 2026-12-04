@@ -9,7 +9,7 @@ import { HcsAuditTrailHook } from "@hashgraph/hedera-agent-kit/hooks";
 import type { Party } from "./client.ts";
 
 /** The Agent Kit tools we use; the audit hook logs exactly these. */
-export const KIT_TOOLS = ["approve_token_allowance_tool", "transfer_fungible_token_tool", "transfer_non_fungible_token_tool"] as const;
+export const KIT_TOOLS = ["approve_token_allowance_tool", "transfer_fungible_token_tool", "transfer_non_fungible_token_tool", "approve_nft_allowance_tool"] as const;
 export type KitTool = (typeof KIT_TOOLS)[number];
 
 export class KitError extends Error {}

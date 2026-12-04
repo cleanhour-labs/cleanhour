@@ -20,7 +20,7 @@ import { toUnits } from "./money.ts";
 import { get } from "./mirror.ts";
 
 type Log = (msg: string) => void;
-const AGENTS: AgentRole[] = ["issuer", "seller", "buyer", "treasury", "facilitator"];
+const AGENTS: AgentRole[] = ["issuer", "seller", "buyer", "treasury", "facilitator", "battery"];
 
 function ensureKey(role: AgentRole | "human") {
   if (!process.env[envKey(role)]) persistEnv(envKey(role), PrivateKey.generateECDSA().toStringDer());
@@ -134,14 +134,16 @@ export async function setup(log: Log = console.log): Promise<State> {
   await associate(st, a.seller, [col, usd], [keyFor("seller")], log);
   await associate(st, a.buyer, [col, usd], [keyFor("buyer")], log); // usd: the float for x402 fees
   await associate(st, a.treasury, [usd], [keyFor("treasury")], log);
+  await associate(st, a.battery, [col, usd], [keyFor("battery")], log); // buys charge certs, sells storage certs
   await associate(st, a.vault, [usd], [keyFor("buyer"), keyFor("human")], log);
 
   const auditKeys = {
     issuer: keyFor("issuer").publicKey,
     seller: keyFor("seller").publicKey,
     buyer: new KeyList([keyFor("buyer").publicKey, keyFor("treasury").publicKey], 1),
+    battery: keyFor("battery").publicKey,
   };
-  for (const owner of ["issuer", "seller", "buyer"] as const) {
+  for (const owner of ["issuer", "seller", "buyer", "battery"] as const) {
     if (st.topics.audit[owner]) continue;
     const t = await createTopic(`cleanhour audit ${owner}`, auditKeys[owner]);
     st.topics.audit[owner] = t.id;
@@ -199,6 +201,19 @@ export async function setup(log: Log = console.log): Promise<State> {
     st.sellerSeedTx = resp.transactionId.toString();
     saveState(st);
     log(`seeded seller with ${cfg.sellerSeedUSD} USD for fees ${link.tx(st.sellerSeedTx)}`);
+  }
+  st = loadState();
+  if (!st.batterySeedTx) {
+    const amount = toUnits(cfg.batterySeedUSD);
+    const resp = await new TransferTransaction()
+      .addTokenTransfer(usd, op.id, -amount)
+      .addTokenTransfer(usd, a.battery, amount)
+      .setTransactionMemo("seed battery for charge purchases and fees")
+      .execute(op.client);
+    await resp.getReceipt(op.client);
+    st.batterySeedTx = resp.transactionId.toString();
+    saveState(st);
+    log(`seeded battery with ${cfg.batterySeedUSD} USD ${link.tx(st.batterySeedTx)}`);
   }
   return st;
 }

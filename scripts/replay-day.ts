@@ -8,6 +8,7 @@ import { MarketReader, marketTopic } from "@cleanhour/market";
 import { processHours, setDishonest } from "../apps/seller/src/issuing.ts";
 import { handleAccepts, postFakeOffer, postOffers, settleSold } from "../apps/seller/src/market.ts";
 import { Buyer } from "../apps/buyer/src/agent.ts";
+import { Battery } from "../apps/battery/src/agent.ts";
 import { flushEns, updateLastReadings } from "../apps/seller/src/ens.ts";
 import { meterBalanceCheck } from "@cleanhour/ens";
 import { takeLock } from "./lock.ts";
@@ -25,7 +26,15 @@ setDishonest(dishonest);
 let fakePosted = false;
 
 const st = loadState();
-const parties = { seller: st.accounts.seller!, buyer: st.accounts.buyer! };
+const parties = { seller: st.accounts.seller!, buyer: st.accounts.buyer!, battery: st.accounts.battery };
+const withBattery = process.argv.includes("--battery");
+const budgetArg = process.argv.indexOf("--budget");
+const budgetNGN = budgetArg >= 0 ? Number(process.argv[budgetArg + 1]) : cfg.dailyBudgetNGN;
+if (!(budgetNGN > 0)) {
+  console.error("--budget <NGN> must be a positive number");
+  process.exit(1);
+}
+console.log(`RUN BUDGET: ₦${budgetNGN}${budgetNGN === cfg.dailyBudgetNGN ? " (default)" : ` (default ₦${cfg.dailyBudgetNGN})`}; battery ${withBattery ? "ON" : "off"}`);
 const hours = lagosDayHours(day).filter((h) => isComplete(h));
 const stepMs = (minutes * 60_000) / 24;
 
@@ -45,13 +54,16 @@ console.log(`market topic ${link.topic(marketTopic())}`);
 
 // Seller and buyer each read the market topic on their own; the seller answers accepts in the background.
 const sellerReader = new MarketReader(parties);
-const buyer = new Buyer(new MarketReader(parties));
+const buyer = new Buyer(new MarketReader(parties), console.log, { budgetNGN });
+const battery = withBattery ? new Battery(new MarketReader(parties)) : null;
+const batteryReader = new MarketReader(parties);
 let sellerBusy = false;
 const sellerLoop = setInterval(async () => {
   if (sellerBusy) return;
   sellerBusy = true;
   try {
     await handleAccepts(sellerReader);
+    if (battery) await handleAccepts(batteryReader, console.log, "battery"); // the battery sells its storage certificates
   } catch (e) {
     console.log(`    seller loop: ${(e as Error).message}`);
   } finally {
@@ -62,6 +74,7 @@ const sellerLoop = setInterval(async () => {
 try {
   console.log("\nstart of day");
   await buyer.startDay(day, lagosDayHours(day));
+  await battery?.startDay(day, lagosDayHours(day));
   for (const [i, h] of hours.entries()) {
     const t0 = Date.now();
     console.log(`\n[${i + 1}/${hours.length}] ${h} (Lagos ${lagosRange(h)}) ended`);
@@ -70,8 +83,11 @@ try {
     await postOffers([h], lagosDayHours(day));
     // The dishonest seller's beat: once, at the first night hour with wind certificates on sale.
     if (dishonest && !fakePosted && (await postFakeOffer(h))) fakePosted = true;
+    await battery?.dischargeStep(day, lagosDayHours(day), h); // storage on offer before the buyer decides
     await buyer.step(day, lagosDayHours(day), h);
+    await battery?.chargeStep(day, h); // the buyer gets first pick of midday supply
     await settleSold();
+    if (battery) await settleSold(console.log, "battery");
     const wait = stepMs - (Date.now() - t0);
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   }

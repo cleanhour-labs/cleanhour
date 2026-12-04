@@ -20,6 +20,20 @@ export interface PlantSpec {
 
 // Public location of the real roof is the rounded 6.51, 3.25 "Lagos" only.
 export const LAGOS_ZONE = "NG-LAGOS";
+
+/** A storage plant: certificates come only from the issuer's state-of-charge ledger (charge → burn; discharge → mint). */
+export interface StorageSpec {
+  tech: "storage";
+  capacityKwh: number;
+  maxKw: number; // charge and discharge per hour
+  efficiency: number; // round trip
+  premium: number; // discharge price multiple of the base price
+  lat: number;
+  lon: number;
+  place: string;
+  zone: string;
+}
+const batteryAt = { lat: 6.45, lon: 3.39, place: "Lagos", zone: "NG-LAGOS" };
 const roof: PlantSpec = { tech: "solar", capacityKw: 6, simulated: false, lat: 6.51, lon: 3.25, place: "Lagos", zone: LAGOS_ZONE };
 const solarAt = { lat: 6.58, lon: 3.98, place: "Epe", zone: LAGOS_ZONE };
 const windAt = { lat: 6.3, lon: 3.4, place: "offshore Lagos", zone: LAGOS_ZONE };
@@ -71,7 +85,11 @@ const NETS = {
       "solar-sim": { tech: "solar", capacityKw: 2000, simulated: true, ...solarAt },
       "wind-sim": { tech: "wind", capacityKw: 1500, simulated: true, ...windAt },
     } as Record<string, PlantSpec>,
-    initialHbar: { issuer: 150, seller: 20, buyer: 30, treasury: 10, vault: 2, facilitator: 10 }, // ~150 certs/day at ~0.4 HBAR each (<=100 kWh certificates)
+    storage: {
+      "battery-sim": { tech: "storage", capacityKwh: 600, maxKw: 300, efficiency: 0.88, premium: 1.6, ...batteryAt },
+    } as Record<string, StorageSpec>,
+    batterySeedUSD: "5.00",
+    initialHbar: { issuer: 150, seller: 20, buyer: 30, treasury: 10, vault: 2, facilitator: 10, battery: 15 }, // ~150 certs/day at ~0.4 HBAR each (<=100 kWh certificates)
   },
   mainnet: {
     hederaNetwork: "mainnet",
@@ -109,8 +127,12 @@ const NETS = {
       "solar-sim": { tech: "solar", capacityKw: 750, simulated: true, ...solarAt },
       "wind-sim": { tech: "wind", capacityKw: 400, simulated: true, ...windAt },
     } as Record<string, PlantSpec>,
+    storage: {
+      "battery-sim": { tech: "storage", capacityKwh: 225, maxKw: 112.5, efficiency: 0.88, premium: 1.6, ...batteryAt }, // testnet x 0.375
+    } as Record<string, StorageSpec>,
+    batterySeedUSD: "0.50",
     // ~90 HBAR funded: issuer covers two full days (~74 certs/day x 0.42 measured = ~31/day) + the pre-flight margin.
-    initialHbar: { issuer: 66, seller: 4, buyer: 5, treasury: 3, vault: 1, facilitator: 3 },
+    initialHbar: { issuer: 66, seller: 4, buyer: 5, treasury: 3, vault: 1, facilitator: 3, battery: 3 },
   },
 };
 
@@ -161,6 +183,10 @@ export const issuerPort = Number(process.env.ISSUER_PORT ?? 4021);
 export const issuerUrl = process.env.ISSUER_URL ?? `http://localhost:${issuerPort}`;
 
 export const cfg = configFor(networkFrom(process.env.NETWORK));
+
+/** Grid zone of any certificate source (generation plant or storage). */
+export const zoneOf = (plant: string): string | undefined => cfg.plants[plant]?.zone ?? cfg.storage[plant]?.zone;
+export const isStorage = (plant: string) => !!cfg.storage[plant];
 export type Config = ReturnType<typeof configFor>;
 
 /** Name of the .env variable holding a role's private key, e.g. TESTNET_ISSUER_KEY. */

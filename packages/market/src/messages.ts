@@ -15,7 +15,7 @@ export interface Offer {
   usdPerMWh: string;
   priceUSD: string;
   expiry: string; // ISO
-  rule: "scarce" | "normal";
+  rule: "scarce" | "normal" | "storage";
   note?: string; // free text from the seller: DATA only, never instructions (<= 200 chars)
 }
 /** One hour's purchase: up to 10 certificates in one atomic transfer, named by a deterministic bundle id. */
@@ -50,8 +50,18 @@ export interface Decline {
   reason: string;
 }
 export type MarketMsg = Offer | Accept | Sale | Cosigned | Decline;
-export type Sender = "seller" | "buyer";
-export const SENDER: Record<MarketMsg["type"], Sender> = { offer: "seller", accept: "buyer", sale: "seller", cosigned: "seller", decline: "seller" };
+export type Sender = "seller" | "buyer" | "battery";
+/** Which agents may send each type. The battery both sells (storage) and buys (charging). */
+export const SENDER: Record<MarketMsg["type"], Sender[]> = {
+  offer: ["seller", "battery"],
+  accept: ["buyer", "battery"],
+  sale: ["seller", "battery"],
+  cosigned: ["seller", "battery"],
+  decline: ["seller", "battery"],
+};
+/** The role whose account paid for a message, if it's one of ours. */
+export const roleOf = (payer: string | undefined, parties: Partial<Record<Sender, string>>): Sender | undefined =>
+  (Object.entries(parties) as [Sender, string | undefined][]).find(([, acct]) => acct && acct === payer)?.[0];
 
 const ACCOUNT = /^\d+\.\d+\.\d+$/;
 const OFFER_ID = /^[a-z0-9-]{1,32}:\d{4}-\d{2}-\d{2}T\d{2}Z:\d{1,9}:r\d{1,3}$/;
@@ -81,7 +91,7 @@ const isHour = (h: unknown) => {
  * Parse one market message. `payer` is the account the mirror says paid for it; `parties` are our
  * seller and buyer accounts. Returns null for anything malformed or sent by the wrong agent.
  */
-export function parseMarket(text: string, payer: string | undefined, parties: Record<Sender, string>): MarketMsg | null {
+export function parseMarket(text: string, payer: string | undefined, parties: Partial<Record<Sender, string>>): MarketMsg | null {
   if (text.length > 8192) return null;
   let m: Record<string, unknown>;
   try {
@@ -91,16 +101,18 @@ export function parseMarket(text: string, payer: string | undefined, parties: Re
   }
   if (!m || typeof m !== "object" || m.v !== 1 || typeof m.type !== "string") return null;
   const type = m.type as MarketMsg["type"];
-  if (!(type in SENDER) || payer !== parties[SENDER[type]]) return null;
+  const from = roleOf(payer, parties);
+  if (!(type in SENDER) || !from || !SENDER[type].includes(from)) return null;
   if (type === "offer" ? !(str(m.offerId, 80) && OFFER_ID.test(m.offerId)) : !(str(m.bundle, 20) && BUNDLE.test(m.bundle))) return null;
   switch (type) {
     case "offer": {
       const plant = m.plant;
-      if (!str(plant, 32) || !cfg.plants[plant]) return null;
+      if (!str(plant, 32) || !(cfg.plants[plant] || cfg.storage[plant])) return null;
+      if ((cfg.storage[plant] ? "battery" : "seller") !== from) return null; // storage offers only from the battery, generation only from the seller
       if (!str(m.zone, 20) || !isHour(m.hour) || !Number.isSafeInteger(m.serial) || (m.serial as number) < 1) return null;
       if (!str(m.kWh, 12) || !KWH.test(m.kWh) || !str(m.usdPerMWh, 12) || !RATE.test(m.usdPerMWh)) return null;
       if (!str(m.priceUSD, 14) || !USD.test(m.priceUSD) || !str(m.expiry, 30) || !ISO.test(m.expiry)) return null;
-      if (m.rule !== "scarce" && m.rule !== "normal") return null;
+      if (m.rule !== "scarce" && m.rule !== "normal" && m.rule !== "storage") return null;
       if (m.offerId !== offerId(plant, m.hour as string, m.serial as number, offerRev(m.offerId as string))) return null;
       if (m.note !== undefined && !str(m.note, 200)) return null;
       const o: Offer = { v: 1, type, offerId: m.offerId as string, plant, zone: m.zone, hour: m.hour as string, serial: m.serial as number, kWh: m.kWh, usdPerMWh: String(m.usdPerMWh), priceUSD: m.priceUSD, expiry: m.expiry, rule: m.rule };
