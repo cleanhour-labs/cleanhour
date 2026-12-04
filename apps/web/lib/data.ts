@@ -5,7 +5,7 @@ import { cache } from "react";
 import { connection } from "next/server";
 import { loadIds } from "./ids.ts";
 import { buildLive, readSince } from "./live.ts";
-import { topicSince } from "./mirror.ts";
+import { tokenCreatedSec, topicSince } from "./mirror.ts";
 import { buildSample } from "./sample.ts";
 import type { DataSet, Ids } from "./types.ts";
 
@@ -13,10 +13,13 @@ async function readTestnet(ids: Ids): Promise<DataSet> {
   const now = new Date();
   const since = readSince(now);
   const meterPlants = Object.keys(ids.meter);
+  // Audit topics outlive a testnet reset, but serials restart with each new collection: read audit
+  // entries only from the current collection's creation, so an old run's serial never joins a new one.
+  const auditSince = Math.max(since, (await tokenCreatedSec(ids.collection)) ?? 0);
   const [buyer, issuer, seller, market, ...meters] = await Promise.all([
-    topicSince(ids.audit.buyer, since),
-    topicSince(ids.audit.issuer, since),
-    topicSince(ids.audit.seller, since),
+    topicSince(ids.audit.buyer, auditSince),
+    topicSince(ids.audit.issuer, auditSince),
+    topicSince(ids.audit.seller, auditSince),
     topicSince(ids.market, since),
     ...meterPlants.map((p) => topicSince(ids.meter[p], since)),
   ]);

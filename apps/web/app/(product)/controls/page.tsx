@@ -81,7 +81,7 @@ export default async function ControlsPage() {
         <Panel title="Rules">
           <dl>
             <Rule k="Signature needed above" v={`${usd(RULES.approvalThresholdUSD)} USD`} />
-            <Rule k="Daily budget" v={`₦${RULES.dailyBudgetNGN.toLocaleString("en-US")}`} />
+            <Rule k="Daily budget" v={`₦${b.budgetNGN.toLocaleString("en-US")}`} />
             <Rule k="Supply feed" v={`${RULES.supplyFeeUSD} USD a call`} />
             <Rule k="Buys" v="Ended hours only" />
           </dl>

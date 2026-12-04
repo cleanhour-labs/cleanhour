@@ -32,7 +32,7 @@ export const RULES = {
   usdPerMWh: 3,
   scarceMultiplier: 1.25,
   approvalThresholdUSD: 1,
-  dailyBudgetNGN: 10_000,
+  dailyBudgetNGN: 11_000, // fallback only: the buyer's budget.resize audit entry wins
   supplyFeeUSD: 0.0001,
   issuanceFeeUSD: 0.0003,
 };

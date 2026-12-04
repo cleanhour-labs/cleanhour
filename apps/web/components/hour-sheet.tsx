@@ -81,8 +81,8 @@ export function HourSheet({ h, data, closeHref }: { h: Hour; data: DataSet; clos
             {h.rejections.length ? (
               <Section title="Rejected by the issuer" count={h.rejections.length}>
                 <ul className="space-y-2">
-                  {h.rejections.map((r) => (
-                    <li key={`x-${r.plant}`} className="text-[13px]">
+                  {h.rejections.map((r, i) => (
+                    <li key={`x-${r.plant}-${i}`} className="text-[13px]">
                       <span className="flex justify-between gap-3">
                         <span>{r.plant}</span>
                         <span className="num text-[12px] text-ink-2">{kwh(r.kWh)} kWh claimed</span>

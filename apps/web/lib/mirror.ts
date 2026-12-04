@@ -56,6 +56,14 @@ export async function topicSince(topic: string, sinceSec: number, maxPages = 40)
   return out;
 }
 
+/** When a token was created, in seconds; null when unknown. */
+export async function tokenCreatedSec(token: string): Promise<number | null> {
+  if (!TOPIC.test(token)) return null;
+  const t = await get<{ created_timestamp?: string }>(`/api/v1/tokens/${token}`);
+  const s = Number(t?.created_timestamp?.split(".")[0]);
+  return Number.isFinite(s) && s > 0 ? s : null;
+}
+
 /** One certificate as the ledger has it now: its holder, and whether it was burned. Null when unknown. */
 export async function nftNow(collection: string, serial: number): Promise<{ owner: string; deleted: boolean } | null> {
   if (!TOPIC.test(collection) || !Number.isInteger(serial) || serial < 1) return null;
