@@ -148,6 +148,42 @@ pnpm ens:resolve     # fresh process, UniversalResolver only; checks consent pro
 pnpm ens:isolation   # the permission test
 ```
 
+## Governed ENS admin (Bloxchain)
+
+The fleet's ENS records are no longer changed by one key. Two **Bloxchain BasicAccounts** on Sepolia (`@bloxchain/sdk` 2.0.2, `@bloxchain/contracts` 2.0.0, minted from the official `BasicFactory` `0xd0B7…8Da8`) hold the write roles, and two independent layers decide what each may do:
+
+| | Routine Account [`0x93cF…8a47`](https://sepolia.etherscan.io/address/0x93cFCBfd6bb895D0Bc2E98ddF5327B77C96C8a47) | Sensitive Account [`0xd524…530c`](https://sepolia.etherscan.io/address/0xd5246F6910e61a98eC13aeE69a04bC7472E7530c) |
+|---|---|---|
+| **ENS (which records)** | per-key `grantSetterRoles`: `agent-context`, `agent-endpoint[web]`, `grid-zone`, `tech`, `capacity-*`, `lat`/`lon`/`place`, topics, collection | per-key `hedera-account`, `uaid`, `usd-token`; `SET_DATA` (`payment-preference`, ENSIP-28 account + proof) |
+| **Bloxchain (how)** | `setText`/`multicall` only: the owner signs, the broadcaster sends, it **executes at once** | `setText`/`setData`/`multicall` only as a **time-locked request** (1 day), or at once when a **second wallet** signs a meta-approval |
+| A payment record | **cannot even be requested**: `setData` isn't registered, so it reverts on chain | held until the second wallet approves |
+
+Meter keys keep their own per-key grants (`meter-topic`, `last-reading`). Both layers fail closed: if a Routine call named a sensitive key inside a `multicall`, the resolver itself refuses it.
+
+**Proof, on the real `cleanhour.eth` fleet:**
+
+| Path | Transaction |
+|---|---|
+| Allowed: Routine writes `agent-endpoint[web]` on `dc-lagos`, executes at once | [tx](https://sepolia.etherscan.io/tx/0xd43cf8cea050886e85880f33f17136faffdf2129d94af440bcd29da981336a4a) |
+| **Rejected**: Routine tries `payment-preference` on `issuer` → reverts `ResourceNotFound(setData)` (red) | [tx](https://sepolia.etherscan.io/tx/0xf75be836338e8ab3c71d87a05647e25a68df0a0c063e624a2d666b4eafbc0d93) |
+| Held: Sensitive requests `hedera-account` on `issuer`, released only after 1 day… | [tx](https://sepolia.etherscan.io/tx/0x3716bd6f6de3e6e7576ebc81c3c02e808a038f28a2b0b64df63cd18cd028be37) |
+| …or now, by the second wallet's meta-approval | [tx](https://sepolia.etherscan.io/tx/0x7de5965cae6fa4a0adf7a2eef35b86209a242951f35edd00cade90efa5e91224) |
+| ENS grants (one multicall per name, from the name owner) | [issuer](https://sepolia.etherscan.io/tx/0x9184e8af46cb8afcbadd25fa1ed9528e5d5fbc5db3a75996cddd2897fcec4933), [dc-lagos](https://sepolia.etherscan.io/tx/0x7c52a10f9286bbf032a0861f5c19c6eef5939ab29aa2f804f49126be38bcf8cf), [roof-lagos](https://sepolia.etherscan.io/tx/0x5f8eba2df8968690115c5718d2fcd0a71de4fc7611e024fc8262eb111cee3fd0), [solar-sim](https://sepolia.etherscan.io/tx/0x451d5053dcd86bb219e89fa627cfd79f5e9703b33c725456be7a4798450d3c43), [wind-sim](https://sepolia.etherscan.io/tx/0xbc435345af451d29be2ba127944afc3f26c52c94024b93cc79911a16d4cdf957), [battery](https://sepolia.etherscan.io/tx/0x691aafef03fb6f4aa67963b859ee2c7e9189204fae9f09ff304e647993e81104) |
+| Accounts minted | [Routine](https://sepolia.etherscan.io/tx/0x8e78929895c39407fb59fea446e3b6fb3725d2409434762d4bd652d6e93682a8), [Sensitive](https://sepolia.etherscan.io/tx/0x62f6e2f24109a741872ef580a407d28563f07a805d74bd57d21c67f635d73173) |
+
+**Status (4 Dec):** governance is set up and verified; the EOA still holds its direct write roles until they are revoked (next step). After that, records change only through the Accounts.
+
+**Break-glass:** the name owner's EOA keeps its **admin** roles on every resolver. It can re-grant itself a write role in an emergency (for example if the Accounts' owner key were lost), so the fleet can't be locked out; that power is deliberate and documented here.
+
+```
+pnpm gov:setup                    # idempotent: wallets, two Accounts, guard + roles, ENS grants, read-only verify
+pnpm gov:demo                     # allowed, rejected (on-chain revert), held
+pnpm gov:approve [txId]           # the second wallet approves held requests now
+NETWORK=mainnet pnpm gov:switch   # point the records at Hedera mainnet: routine at once, sensitive held (--dry-run first)
+```
+
+Code: `packages/ens/src/governance.ts`. Spike notes and gas: `FEEDBACK.md`.
+
 ## How the buyer decides (dc-lagos)
 
 The buyer is a Lagos data center's agent: a base load of 100 kWh every hour plus flexible jobs (a 2-hour batch-inference job that may run any time before 18:00, a 1-hour training job between 18:00 and 24:00). An hour is **clean** when the certificates bought for it cover its load.

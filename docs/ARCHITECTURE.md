@@ -72,6 +72,18 @@ and the audit topics stay the same.
 
 Audit topics keep every run's history: filter by `data.day` and the collection a certificate belongs to.
 
+**Who may change the ENS records.** Two Bloxchain Accounts on Sepolia hold the write roles (README, "Governed ENS
+admin"): Routine `0x93cFCBfd6bb895D0Bc2E98ddF5327B77C96C8a47` (descriptive records, executes at once) and Sensitive
+`0xd5246F6910e61a98eC13aeE69a04bC7472E7530c` (`hedera-account`, `uaid`, `usd-token`, every data record; held 1 day or
+approved by a second wallet). Meter keys still write `meter-topic` / `last-reading`. For the front end this changes
+nothing: read records the same way. Evidence links are in the README; local state in `state/governance-sepolia.json`.
+
+**Mainnet ids** (Hedera mainnet, set up 4 Dec; ENS still points at testnet until `NETWORK=mainnet pnpm gov:switch`):
+issuer `0.0.10976679`, seller `0.0.10976680`, buyer `0.0.10976681`, treasury `0.0.10976682`, facilitator `0.0.10976683`,
+battery `0.0.10976684`, vault `0.0.10976685`; collection `0.0.10976686`; audit topics issuer/seller/buyer/battery
+`0.0.10976687`–`0.0.10976690`; meter topics roof/solar/wind `0.0.10976691`–`0.0.10976693`; market `0.0.10976694`;
+USDC `0.0.456858`. The web app reads the testnet mirror today: point it at the mainnet mirror before the ENS switch.
+
 Mirror node: `https://testnet.mirrornode.hedera.com/api/v1` (mainnet: `https://mainnet-public.mirrornode.hedera.com/api/v1`).
 Explorer links: `https://hashscan.io/testnet/{transaction|token|topic|account|schedule}/<id>`.
 

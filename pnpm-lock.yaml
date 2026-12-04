@@ -438,6 +438,12 @@ importers:
 
   packages/ens:
     dependencies:
+      '@bloxchain/contracts':
+        specifier: 2.0.0
+        version: 2.0.0
+      '@bloxchain/sdk':
+        specifier: 2.0.2
+        version: 2.0.2(@bloxchain/contracts@2.0.0)(viem@2.58.8(typescript@7.0.2)(zod@4.6.7))
       '@cleanhour/hedera':
         specifier: workspace:*
         version: link:../hedera
@@ -586,6 +592,20 @@ packages:
       react-dom: ^17 || ^18 || ^19
     peerDependenciesMeta:
       '@types/react':
+        optional: true
+
+  '@bloxchain/contracts@2.0.0':
+    resolution: {integrity: sha512-aI80Y5EgC7Jd9VZl24eoAIie9TFXOCu91/2vvAxYp083CBpjbKh27Gka2eSMxfG2e3eTdC5InJu5/xY1OsY3+w==}
+    engines: {node: '>=18.20.5'}
+
+  '@bloxchain/sdk@2.0.2':
+    resolution: {integrity: sha512-A/5vAx+YLsPHKGrt2ojGiMYmuAp2i2w+Sll4xNudMc3kQGGxpeokK8wwkQ7LljAXivPENADliJIM4K6KzLQ2bA==}
+    engines: {node: '>=18.20.5'}
+    peerDependencies:
+      '@bloxchain/contracts': ^2.0.0
+      viem: ^2.49.4
+    peerDependenciesMeta:
+      '@bloxchain/contracts':
         optional: true
 
   '@coinbase/cdp-sdk@1.64.0':
@@ -1165,6 +1185,14 @@ packages:
   '@noble/hashes@2.2.0':
     resolution: {integrity: sha512-IYqDGiTXab6FniAgnSdZwgWbomxpy9FtYvLKs7wCUs2a8RkITG+DFGO1DM9cr+E3/RgADRpFjrKVaJ1z6sjtEg==}
     engines: {node: '>= 20.19.0'}
+
+  '@openzeppelin/contracts-upgradeable@5.6.1':
+    resolution: {integrity: sha512-n4a/vfRs114lXyUdYg7pyY8LvFKWvCDF5lEcRRAVxap8g6ZEdLqm+9tmt2zTtRHcNMxTYp9y5t6KBof4tHp7Og==}
+    peerDependencies:
+      '@openzeppelin/contracts': 5.6.1
+
+  '@openzeppelin/contracts@5.6.1':
+    resolution: {integrity: sha512-Ly6SlsVJ3mj+b18W3R8gNufB7dTICT105fJhodGAGgyC2oqnBAhqSiNDJ8V8DLY05cCz81GLI0CU5vNYA1EC/w==}
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
@@ -4005,6 +4033,17 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.3
 
+  '@bloxchain/contracts@2.0.0':
+    dependencies:
+      '@openzeppelin/contracts': 5.6.1
+      '@openzeppelin/contracts-upgradeable': 5.6.1(@openzeppelin/contracts@5.6.1)
+
+  '@bloxchain/sdk@2.0.2(@bloxchain/contracts@2.0.0)(viem@2.58.8(typescript@7.0.2)(zod@4.6.7))':
+    dependencies:
+      viem: 2.58.8(typescript@7.0.2)(zod@4.6.7)
+    optionalDependencies:
+      '@bloxchain/contracts': 2.0.0
+
   '@coinbase/cdp-sdk@1.64.0(@x402/core@2.33.0)(@x402/evm@2.33.0(typescript@7.0.2))(@x402/extensions@2.33.0(ethers@6.16.0)(typescript@7.0.2))(debug@4.4.3)(typescript@7.0.2)':
     dependencies:
       '@solana-program/system': 0.16.0(@solana/kit@8.6.0(typescript@7.0.2))
@@ -4462,6 +4501,12 @@ snapshots:
   '@noble/hashes@1.8.0': {}
 
   '@noble/hashes@2.2.0': {}
+
+  '@openzeppelin/contracts-upgradeable@5.6.1(@openzeppelin/contracts@5.6.1)':
+    dependencies:
+      '@openzeppelin/contracts': 5.6.1
+
+  '@openzeppelin/contracts@5.6.1': {}
 
   '@oxc-project/types@0.160.0': {}
 

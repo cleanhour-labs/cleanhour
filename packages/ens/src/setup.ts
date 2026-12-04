@@ -181,6 +181,13 @@ export async function ensureRecords(st: EnsState, log: Log) {
   for (const sub of SUBNAMES) {
     const name = fullName(st, sub);
     const resolver = st.subnames[sub]!.resolver!;
+    // Governed fleet: once the EOA's SET_TEXT is revoked (it keeps admin as break-glass), records change only
+    // through the Bloxchain Accounts. Say so instead of failing on a revert.
+    const direct = await read<boolean>(resolver, ABI.Resolver, "hasRootRoles", [RES.SET_TEXT, me.address]);
+    if (!direct) {
+      log(`records ${name}: governed (the EOA holds admin only); use pnpm gov:switch`);
+      continue;
+    }
     const desired = await desiredRecords(sub, name);
     const current = { text: {} as Record<string, string>, data: {} as Record<string, Hex> };
     for (const k of Object.keys(desired.text)) current.text[k] = await readText(resolver, name, k);
