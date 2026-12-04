@@ -6,3 +6,7 @@ dist/
 state/
 .env
 .env*.local
+
+.vercel
+.env*
+!.env.example

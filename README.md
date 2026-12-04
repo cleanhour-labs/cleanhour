@@ -53,6 +53,14 @@ CLEANHOUR_TESTNET_STATE={"accounts":{...},"usdToken":"0.0.x","collection":"0.0.x
 ```
 
 `CLEANHOUR_SOURCE=sample` forces sample data.
+
+The landing page (`/`) is public. The app pages need sign-in with Privy (email, Google or a wallet; a wallet is made for people who have none). The server checks Privy's access token against Privy's public keys, so no Privy secret is stored. Set the public app id where the app runs:
+
+```
+PRIVY_APP_ID=<your Privy app id>
+```
+
+Without it, `/login` says sign-in is not set up and offers a labelled demo.
 - `roof-lagos` is the only real plant; `solar-sim` and `wind-sim` are simulated. The roof's public location is the rounded 6.51, 3.25 in Lagos.
 - The interface never holds a key. A large buy is signed from the operator console (`pnpm approve <scheduleId>`).
 

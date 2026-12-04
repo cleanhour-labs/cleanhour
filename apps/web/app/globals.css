@@ -19,12 +19,14 @@
   --color-leaf: #8cc2a4;
   --color-sun: #f2b533;
 
-  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
-  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --font-display: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-instrument), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex), ui-monospace, monospace;
 
-  --radius-window: 32px;
-  --radius-panel: 24px;
+  --radius-window: 28px;
+  --radius-panel: 20px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
@@ -61,7 +63,7 @@
   }
   .panel-title {
     font-family: var(--font-display);
-    font-weight: 600;
+    font-weight: 500;
     font-size: 20px;
     line-height: 26px;
     letter-spacing: -0.01em;
@@ -79,10 +81,13 @@
     border-radius: 6px;
     aspect-ratio: 1;
     display: block;
-    transition: transform 120ms ease-out;
+    transition:
+      background-color 240ms var(--ease-out),
+      border-color 240ms var(--ease-out);
   }
   a.cell:hover {
-    transform: scale(1.08);
+    outline: 2px solid rgb(21 22 26 / 0.35);
+    outline-offset: 1px;
   }
   .cell-real {
     background: var(--color-green);
@@ -104,8 +109,10 @@
     background: var(--color-green-wash);
     border: 1.5px dashed var(--color-green);
   }
+  /* Dirty: soft coral with one fine diagonal, so it reads without colour and never as hazard tape. */
   .cell-dirty {
-    background: repeating-linear-gradient(135deg, var(--color-coral) 0 3px, #f6876a 3px 6px);
+    background-color: #f3a58d;
+    background-image: linear-gradient(135deg, transparent calc(50% - 0.75px), rgb(178 58 23 / 0.6) calc(50% - 0.75px) calc(50% + 0.75px), transparent calc(50% + 0.75px));
   }
   .cell-future {
     background: var(--color-paper);
@@ -116,12 +123,68 @@
     outline-offset: 2px;
   }
 
-  .backdrop-blob {
-    position: fixed;
-    border-radius: 999px;
-    filter: blur(80px);
-    pointer-events: none;
-    z-index: 0;
+  /* One entrance: a short fade and rise. */
+  .enter {
+    animation: rise 480ms var(--ease-out) both;
+  }
+  .ledger-row {
+    animation: rise 320ms var(--ease-out) both;
+  }
+
+  /* Meter digits: each digit is a 0-9 strip that rolls to its value. */
+  .meter-digit {
+    display: inline-block;
+    height: 1em;
+    overflow: hidden;
+    line-height: 1;
+    vertical-align: -0.12em;
+  }
+  .meter-strip {
+    display: flex;
+    flex-direction: column;
+    transition: transform 700ms var(--ease-out);
+  }
+  .meter-strip > span {
+    height: 1em;
+    line-height: 1;
+  }
+
+  /* Scroll reveal for the flow: steps rise in order, the rail draws across. */
+  /* Hidden only once the script has armed it, so the steps still show without JavaScript. */
+  .flow [data-step] {
+    transition:
+      opacity 480ms var(--ease-out),
+      transform 480ms var(--ease-out);
+  }
+  .flow.is-armed:not(.is-visible) [data-step] {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  .flow-rail {
+    transform-origin: left;
+    transition: transform 1100ms var(--ease-out);
+  }
+  .flow.is-armed:not(.is-visible) .flow-rail {
+    transform: scaleX(0);
+  }
+  @media (max-width: 1023px) {
+    .flow-rail {
+      transform-origin: top;
+    }
+    .flow.is-armed:not(.is-visible) .flow-rail {
+      transform: scaleY(0);
+    }
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 

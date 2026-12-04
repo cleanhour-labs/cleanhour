@@ -62,11 +62,9 @@ export function ButtonLink({ href, children, variant = "ink" }: { href: string; 
     paper: "bg-paper text-ink hover:bg-white",
   }[variant];
   return (
-    <Link href={href} className={`inline-flex items-center gap-2 rounded-full py-1.5 pr-4 pl-1.5 text-[14px] font-medium transition-colors ${cls}`}>
-      <span className={`grid size-7 place-items-center rounded-full ${variant === "ink" ? "bg-paper text-ink" : "bg-ink text-paper"}`}>
-        <ChevronRight size={16} strokeWidth={2} aria-hidden="true" />
-      </span>
+    <Link href={href} className={`inline-flex h-10 items-center gap-1.5 rounded-[10px] px-4 text-[14px] font-medium transition-[background-color,transform] active:scale-[0.98] ${cls}`}>
       {children}
+      <ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" />
     </Link>
   );
 }

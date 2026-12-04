@@ -1,21 +1,21 @@
 import type { Metadata, Viewport } from "next";
-import { Bricolage_Grotesque, Figtree, JetBrains_Mono } from "next/font/google";
+import { IBM_Plex_Mono, Instrument_Sans } from "next/font/google";
 import "./globals.css";
 
-const bricolage = Bricolage_Grotesque({ subsets: ["latin"], weight: ["600"], variable: "--font-bricolage", display: "swap" });
-const figtree = Figtree({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-figtree", display: "swap" });
-const jetbrains = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-jetbrains", display: "swap" });
+// One family for the interface; a meter-like mono only for figures and times.
+const instrument = Instrument_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-instrument", display: "swap" });
+const plex = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-plex", display: "swap" });
 
 export const metadata: Metadata = {
   title: { default: "Cleanhour", template: "%s · Cleanhour" },
-  description: "Agents buy clean electricity for a Lagos data centre one hour at a time, on Hedera testnet, and write down why.",
+  description: "An agent buys clean electricity for a Lagos data centre one hour at a time, on Hedera testnet, and writes down why.",
 };
 
-export const viewport: Viewport = { themeColor: "#edebe4", width: "device-width", initialScale: 1 };
+export const viewport: Viewport = { themeColor: "#f6f5f1", width: "device-width", initialScale: 1 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${bricolage.variable} ${figtree.variable} ${jetbrains.variable}`}>
+    <html lang="en" className={`${instrument.variable} ${plex.variable}`}>
       <body>{children}</body>
     </html>
   );
