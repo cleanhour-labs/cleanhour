@@ -130,7 +130,7 @@ const NETS = {
       maxSwapUSD: "0.50",
       minSwapUSD: "0.25",
       floorIssuances: 10,
-      gasFallback: 800_000,
+      gasFallback: 1_050_000, // measured 4 Dec: a USDC->HBAR multicall used 897,018 gas
     } as SaucerSwapSpec | null,
     vaultTopUpUSD: "2.00",
     treasurySeedUSD: "9.00",

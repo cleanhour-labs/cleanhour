@@ -127,7 +127,7 @@ async function gasFor(from: string, data: string): Promise<{ gas: number; estima
       body: JSON.stringify({ from, to: s.routerEvm, data, estimate: true, block: "latest" }),
     });
     const n = r?.result ? Number(BigInt(r.result)) : NaN;
-    if (Number.isFinite(n) && n > 50_000) return { gas: Math.min(1_000_000, Math.ceil(n * 1.3)), estimated: true };
+    if (Number.isFinite(n) && n > 50_000) return { gas: Math.min(1_200_000, Math.ceil(n * 1.2)), estimated: true };
   }
   return { gas: s.gasFallback, estimated: false };
 }
