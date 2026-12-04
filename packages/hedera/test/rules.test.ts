@@ -96,9 +96,12 @@ describe("one network switch", () => {
     }
   });
   it("selects the right endpoints", () => {
-    expect(configFor("testnet").facilitator).toBe("https://x402.org/facilitator");
+    expect(configFor("testnet").facilitators.map((f) => f.name)).toEqual(["x402.org", "own"]);
+    expect(configFor("testnet").facilitators[0].url).toBe("https://x402.org/facilitator");
     expect(configFor("mainnet").usdToken).toBe("0.0.456858");
-    expect(configFor("mainnet").facilitator).toBe("https://api.blocky402.com");
+    expect(configFor("mainnet").facilitators.map((f) => f.name)).toEqual(["launa", "own"]);
+    expect(configFor("mainnet").facilitators[0].url).toBeUndefined(); // secret: read from LAUNA_FACILITATOR_URL only
+    expect(configFor("mainnet").operatorEnv).toBe("HEDERA_MAINNET_OPERATOR");
   });
 });
 

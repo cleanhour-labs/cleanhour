@@ -22,13 +22,27 @@ const roof: PlantSpec = { tech: "solar", capacityKw: 6, simulated: false, lat: 6
 const solarAt = { lat: 6.58, lon: 3.98, place: "Epe" };
 const windAt = { lat: 6.3, lon: 3.4, place: "offshore Lagos" };
 
+/**
+ * A facilitator the issuer may use. `url` is public; `urlEnv` names a .env variable holding a secret URL
+ * (never logged: logs show `name` only). "own" is our facilitator service (apps/facilitator).
+ */
+export interface FacilitatorSpec {
+  name: string;
+  url?: string;
+  urlEnv?: string;
+}
+export const facilitatorPort = Number(process.env.FACILITATOR_PORT ?? 4022);
+const own: FacilitatorSpec = { name: "own", url: process.env.OWN_FACILITATOR_URL ?? `http://127.0.0.1:${facilitatorPort}` };
+
 const NETS = {
   testnet: {
     hederaNetwork: "testnet",
     x402Network: "hedera:testnet" as `${string}:${string}`,
     mirror: "https://testnet.mirrornode.hedera.com/api/v1",
     explorer: "https://hashscan.io/testnet",
-    facilitator: "https://x402.org/facilitator",
+    operatorEnv: "HEDERA_OPERATOR", // funder: HEDERA_OPERATOR_ID / HEDERA_OPERATOR_KEY
+    // Tried in order at issuer startup; the first whose /supported lists x402Network is used.
+    facilitators: [{ name: "x402.org", url: "https://x402.org/facilitator" }, own] as FacilitatorSpec[],
     usdToken: null as string | null, // stand-in 6-dp token, created by setup
     usdPerMWh: "3",
     approvalThresholdUSD: "1.00",
@@ -36,21 +50,21 @@ const NETS = {
     vaultTopUpUSD: "10.00",
     treasurySeedUSD: "1000.00", // operator -> dc-lagos-treasury, once
     sellerSeedUSD: "5.00", // operator -> seller, for issuance fees
-    issuanceFeeUSD: "0.0001", // per /issue call
-    facilitatorApiKeyEnv: null as string | null,
+    issuanceFeeUSD: "0.0003", // per /issue call: early/late roof hours batch 2-3 at a time
     plants: {
       "roof-lagos": roof,
       "solar-sim": { tech: "solar", capacityKw: 2000, simulated: true, ...solarAt },
       "wind-sim": { tech: "wind", capacityKw: 1500, simulated: true, ...windAt },
     } as Record<string, PlantSpec>,
-    initialHbar: { issuer: 60, seller: 10, buyer: 20, treasury: 10, vault: 2 }, // a mint costs ~0.405 HBAR
+    initialHbar: { issuer: 60, seller: 10, buyer: 20, treasury: 10, vault: 2, facilitator: 10 }, // a mint costs ~0.405 HBAR
   },
   mainnet: {
     hederaNetwork: "mainnet",
     x402Network: "hedera:mainnet" as `${string}:${string}`,
     mirror: "https://mainnet-public.mirrornode.hedera.com/api/v1",
     explorer: "https://hashscan.io/mainnet",
-    facilitator: "https://api.blocky402.com",
+    operatorEnv: "HEDERA_MAINNET_OPERATOR", // funder only: HEDERA_MAINNET_OPERATOR_ID / _KEY
+    facilitators: [{ name: "launa", urlEnv: "LAUNA_FACILITATOR_URL" }, own] as FacilitatorSpec[],
     usdToken: "0.0.456858" as string | null, // real USDC
     usdPerMWh: "3",
     approvalThresholdUSD: "1.00",
@@ -58,15 +72,14 @@ const NETS = {
     vaultTopUpUSD: "2.00",
     treasurySeedUSD: "9.00",
     sellerSeedUSD: "0.50",
-    issuanceFeeUSD: "0.0001", // Blocky402 documents no minimum; confirm with a real payment in M7
-    facilitatorApiKeyEnv: "BLOCKY402_API_KEY" as string | null, // its docs say mainnet needs X-Api-Key
+    issuanceFeeUSD: "0.0003",
     // Scaled down: the biggest sim hour (500 kWh at 3 USD/MWh) is 1.50 USD, so one approval can't drain ~10 USDC.
     plants: {
       "roof-lagos": roof,
       "solar-sim": { tech: "solar", capacityKw: 500, simulated: true, ...solarAt },
       "wind-sim": { tech: "wind", capacityKw: 400, simulated: true, ...windAt },
     } as Record<string, PlantSpec>,
-    initialHbar: { issuer: 4, seller: 2, buyer: 4, treasury: 2, vault: 1 },
+    initialHbar: { issuer: 25, seller: 3, buyer: 4, treasury: 2, vault: 1, facilitator: 3 }, // issuer: ~45 certs/day x 0.45
   },
 };
 
@@ -91,6 +104,14 @@ export const physics = {
   sellerZeroBelowW: 50, // seller treats an hour averaging < 50 W as zero (nothing to certify)
   batchMaxHours: 6,
   batchValueMultiple: 3n, // send when queue value >= 3 x fee
+};
+
+/** Measured HBAR costs (testnet, Dec 2026) for the pre-flight check, with a safety margin applied on top. */
+export const hbarCost = {
+  certificate: 0.45, // issuer: mint ~0.405 + delivery transfer + audit message
+  topicMessage: 0.001, // seller: one reading or audit message
+  settle: 0.002, // facilitator fee payer: one x402 transfer
+  margin: 1.25,
 };
 
 export const issuerPort = Number(process.env.ISSUER_PORT ?? 4021);

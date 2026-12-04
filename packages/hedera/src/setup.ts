@@ -20,7 +20,7 @@ import { toUnits } from "./money.ts";
 import { get } from "./mirror.ts";
 
 type Log = (msg: string) => void;
-const AGENTS: AgentRole[] = ["issuer", "seller", "buyer", "treasury"];
+const AGENTS: AgentRole[] = ["issuer", "seller", "buyer", "treasury", "facilitator"];
 
 function ensureKey(role: AgentRole | "human") {
   if (!process.env[envKey(role)]) persistEnv(envKey(role), PrivateKey.generateECDSA().toStringDer());

@@ -30,7 +30,7 @@ cp .env.example .env   # fill in values
 ## How a certificate is issued
 
 1. **Reading.** Every hour the seller posts each plant's reading to that plant's meter topic on Hedera (HCS). Only the seller's key can post there. `roof-lagos` is a real rooftop (DeyeCloud 5-minute power frames, integrated over the hour). `solar-sim` (Epe) and `wind-sim` (offshore Lagos) are simulated from real Open-Meteo weather.
-2. **Request.** The seller asks the issuer to certify hours, paying a small fee per request over x402 (USD token on Hedera). It sends only pointers: plant, hour and the reading's meter sequence number.
+2. **Request.** The seller asks the issuer to certify hours, paying 0.0003 USD per request over x402 (USD token on Hedera). It sends only pointers: plant, hour and the reading's meter sequence number. The fee settles before the issuer does any work, so nothing is minted unless the fee landed.
 3. **Checks.** The issuer reads the reading from the meter topic itself, then checks it against physics, using its own Open-Meteo data for the plant's location:
    - Solar: average kW ≤ capacity × (sunlight W/m² / 1000) × 1.3 + 0.05 kW. At night the sunlight term is zero, so night "solar" is rejected.
    - Wind: average kW ≤ capacity × power curve(wind speed at 80 m) × 1.3 + 0.05 kW.
@@ -46,3 +46,16 @@ Each plant keeps a queue of completed hours that had real output (an hourly aver
 - At the end of the Lagos day it sends what is left if that is worth at least the fee. Otherwise it skips those hours and logs why.
 
 Certificate value = kWh × the configured price (USD per MWh). Every send and skip is logged to the seller's audit topic.
+
+### x402 facilitators
+
+The issuer settles fees through a facilitator, which pays the Hedera transaction fee. At startup it tries an ordered list and uses the first whose `/supported` lists the network:
+
+| Network | 1st | 2nd |
+|---|---|---|
+| testnet | x402.org | our own (`apps/facilitator`) |
+| mainnet | Launa | our own |
+
+Our own facilitator (`pnpm facilitator`) runs on localhost with a dedicated fee-payer account. It settles only Cleanhour payments: the USD token, to one of our accounts, up to 1 USD each. `FACILITATOR=own` forces it. Every settlement logs which facilitator settled it.
+
+Before a run, the seller estimates the HBAR it will cost (about 0.45 HBAR per certificate, plus topic messages and settlements) and refuses to start if an account is short.

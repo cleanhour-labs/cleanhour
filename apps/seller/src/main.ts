@@ -9,6 +9,8 @@ import {
   cfg,
   closeAll,
   fromUnits,
+  hbarNeeds,
+  hbarShortfalls,
   hourLabel,
   isComplete,
   issuerUrl,
@@ -68,7 +70,9 @@ function queue(book: Book, plant: string, hours: string[]) {
   return hours
     .filter((h) => {
       const r = book.readings[key(plant, h)];
-      return r && r.avgW >= physics.sellerZeroBelowW && !book.requests[key(plant, h)];
+      const q = book.requests[key(plant, h)];
+      // "requested" with no result = a run stopped mid-request: send again (the issuer answers duplicate if it minted)
+      return r && r.avgW >= physics.sellerZeroBelowW && (!q || q.status === "requested");
     })
     .map((h) => ({ hour: h, seq: book.readings[key(plant, h)].seq, value: priceUnits(book.readings[key(plant, h)].kWh, cfg.usdPerMWh) }));
 }
@@ -106,7 +110,7 @@ async function requestIssue(book: Book, plant: string, items: { hour: string; se
     console.log(`    gave up for now, hours stay queued: ${why}`);
     return false;
   }
-  const body = (await res.json()) as { results: { hour: string; status: string; serial?: number; reason?: string }[] };
+  const body = (await res.json()) as { facilitator?: string; results: { hour: string; status: string; serial?: number; reason?: string }[] };
   for (const r of body.results) {
     book.requests[key(plant, r.hour)] = { status: r.status as "issued", serial: r.serial, reason: r.reason, paymentTx };
     console.log(`    -> ${plant} ${r.hour}: ${r.status}${r.serial !== undefined ? ` serial ${r.serial}` : ""}${r.reason ? ` (${r.reason})` : ""}`);
@@ -118,9 +122,10 @@ async function requestIssue(book: Book, plant: string, items: { hour: string; se
     why,
     fee: cfg.issuanceFeeUSD,
     paymentTx,
+    facilitator: body.facilitator,
     results: body.results.map((r) => ({ hour: r.hour, status: r.status, serial: r.serial, reason: r.reason })),
   });
-  if (paymentTx) console.log(`    fee ${cfg.issuanceFeeUSD} USD paid ${link.tx(paymentTx)}`);
+  if (paymentTx) console.log(`    fee ${cfg.issuanceFeeUSD} USD paid via ${body.facilitator ?? "?"} ${link.tx(paymentTx)}`);
   return true;
 }
 
@@ -147,8 +152,43 @@ async function maybeIssue(book: Book, plant: string, hours: string[], endOfDay: 
   }
 }
 
+/**
+ * HBAR pre-flight: estimate this run's fees (mints, topic messages, x402 settlements) and refuse to
+ * start if the issuer, seller or our facilitator's fee payer is short. Estimates high on purpose:
+ * every hour with sun (solar) or any wind (wind) is counted as a certificate.
+ */
+async function preflight(book: Book, hours: string[]) {
+  let certs = 0;
+  let newReadings = 0;
+  for (const p of plants) {
+    const s = cfg.plants[p];
+    const wx = s.tech === "solar" ? await weather(s.lat, s.lon, hours, { cacheDir }) : null;
+    for (const h of hours) {
+      const k = key(p, h);
+      if (book.requests[k] && book.requests[k].status !== "requested") continue;
+      const r = book.readings[k];
+      if (!r) newReadings++;
+      if (r) certs += r.avgW >= physics.sellerZeroBelowW ? 1 : 0;
+      else certs += wx ? ((wx.get(h)?.ghi ?? 0) > 0 ? 1 : 0) : 1;
+    }
+  }
+  let facilitatorName = "unknown";
+  try {
+    const h = (await (await fetch(`${issuerUrl}/health`, { signal: AbortSignal.timeout(5000) })).json()) as { facilitator?: string };
+    facilitatorName = h.facilitator ?? facilitatorName;
+  } catch {
+    console.log("pre-flight: issuer /health unreachable; facilitator fee payer not checked");
+  }
+  const plan = { certs, messages: newReadings + certs, settles: certs };
+  const needs = hbarNeeds(plan, facilitatorName === "own");
+  const short = await hbarShortfalls(needs);
+  console.log(`pre-flight: ~${certs} certificates, ${plan.messages} messages, facilitator ${facilitatorName}; HBAR needed ${JSON.stringify(needs)}`);
+  if (short.length) throw new Error(`HBAR pre-flight failed, not starting:\n  ${short.join("\n  ")}\n  top up with pnpm setup (operator funds agents below half their target) or fund the account`);
+}
+
 async function processHours(hours: string[], dayHours: string[], endOfDay: boolean) {
   const book = loadBook();
+  await preflight(book, hours);
   const wx = await weatherFor(hours);
   for (const h of hours) {
     console.log(`\n${h} (Lagos ${lagosRange(h)})`);
@@ -176,6 +216,7 @@ function summary(book: Book, dayHours: string[]) {
       else if (q.status === "issued" || q.status === "duplicate") c.issued++;
       else if (q.status === "rejected") c.rejected++;
       else if (q.status === "skipped") c.skipped++;
+      else c.waiting++; // "requested" without a result: resent on the next run
     }
     console.log(`  ${p.padEnd(10)} ${JSON.stringify(c)}`);
   }

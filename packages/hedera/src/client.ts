@@ -31,12 +31,17 @@ function need(name: string): string {
   return v;
 }
 
-/** Funder + setup fee payer. No market role. */
+/** DER strings carry their key type; a bare hex key is taken as ECDSA (as the portal issues them). */
+function parseKey(s: string): PrivateKey {
+  return s.startsWith("30") && s.length > 64 ? PrivateKey.fromStringDer(s) : PrivateKey.fromStringECDSA(s);
+}
+
+/** Funder + setup fee payer. No market role. Env names come from cfg (each network has its own operator). */
 export function operator(): Party {
   const hit = cache.get("operator");
   if (hit) return hit;
-  const id = AccountId.fromString(need("HEDERA_OPERATOR_ID"));
-  const key = PrivateKey.fromStringECDSA(need("HEDERA_OPERATOR_KEY"));
+  const id = AccountId.fromString(need(`${cfg.operatorEnv}_ID`));
+  const key = parseKey(need(`${cfg.operatorEnv}_KEY`));
   const p = { role: "operator", id, key, client: makeClient(id, key) };
   cache.set("operator", p);
   return p;

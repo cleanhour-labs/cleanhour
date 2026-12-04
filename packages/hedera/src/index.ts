@@ -13,3 +13,4 @@ export * from "./approval.ts";
 export * from "./retire.ts";
 export * from "./meter.ts";
 export * from "./x402.ts";
+export * from "./preflight.ts";

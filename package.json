@@ -13,7 +13,8 @@
     "test": "pnpm -r test",
     "typecheck": "pnpm --filter @cleanhour/hedera exec tsc -p .",
     "issuer": "tsx apps/issuer/src/main.ts",
-    "seller": "tsx apps/seller/src/main.ts"
+    "seller": "tsx apps/seller/src/main.ts",
+    "facilitator": "tsx apps/facilitator/src/main.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ROOT, cfg } from "./config.ts";
 
-export type AgentRole = "issuer" | "seller" | "buyer" | "treasury";
+export type AgentRole = "issuer" | "seller" | "buyer" | "treasury" | "facilitator"; // facilitator = our x402 fee payer
 export type AuditOwner = "issuer" | "seller" | "buyer";
 
 export interface State {

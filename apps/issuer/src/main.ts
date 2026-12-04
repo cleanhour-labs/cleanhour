@@ -16,7 +16,6 @@ import {
   mintCertificate,
   mirror,
   party,
-  resourceServer,
   seqUsed,
   toUnits,
   usdPrice,
@@ -56,14 +55,16 @@ const serial = <T>(fn: () => Promise<T>) => {
   return p;
 };
 
-const server = resourceServer();
-await initResourceServer(server);
-let facilitatorOk = true;
+const { server, facilitator } = await initResourceServer();
+// Which facilitator settled each payment: logged here, and returned in the /issue body for the seller's audit.
+server.onAfterSettle(async (ctx) => {
+  console.log(`fee settled via ${facilitator.name}: ${ctx.result.success ? link.tx(String(ctx.result.transaction)) : `failed (${ctx.result.errorReason})`}`);
+});
 
 const app = express();
 app.use(express.json({ limit: "4kb" }));
 app.get("/health", (_req, res) => {
-  res.json({ ok: true, network: cfg.network, issuer: issuer.id.toString(), fee: cfg.issuanceFeeUSD, facilitator: cfg.facilitator, facilitatorOk });
+  res.json({ ok: true, network: cfg.network, issuer: issuer.id.toString(), fee: cfg.issuanceFeeUSD, facilitator: facilitator.name, feePayer: facilitator.feePayer });
 });
 app.use(
   paymentMiddleware(
@@ -103,7 +104,7 @@ app.post("/issue", async (req, res) => {
       }
       return out;
     });
-    res.json({ plant: parsed.plant, fee: fromUnits(fee), results });
+    res.json({ plant: parsed.plant, fee: fromUnits(fee), facilitator: facilitator.name, results });
   } catch (e) {
     console.error("issue failed:", (e as Error).message);
     res.status(503).json({ error: "issuer temporarily unable to process; retry" });
@@ -111,5 +112,5 @@ app.post("/issue", async (req, res) => {
 });
 
 app.listen(issuerPort, "127.0.0.1", () => {
-  console.log(`issuer ${issuer.id} on http://127.0.0.1:${issuerPort} (${cfg.network}), fee ${cfg.issuanceFeeUSD} USD, payTo ${link.account(issuer.id.toString())}`);
+  console.log(`issuer ${issuer.id} on http://127.0.0.1:${issuerPort} (${cfg.network}), fee ${cfg.issuanceFeeUSD} USD via ${facilitator.name}, payTo ${link.account(issuer.id.toString())}`);
 });
