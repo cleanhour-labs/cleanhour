@@ -82,3 +82,26 @@ The budget is set in naira. Once per Lagos day the buyer pays CoinGecko's x402 A
 The LLM (opencheap over x402 on Base) only explains decisions already made in code. Its text is logged as data, and when it fails the buyer logs "llm unavailable" and carries on.
 
 `pnpm replay 2026-12-03 --minutes 12` runs a whole Lagos day on a simulated clock, with every transaction real.
+
+## Agent identities on ENS (Sepolia)
+
+Every agent is an ENSv2 name under `cleanhour.eth` on Sepolia: `issuer`, `dc-lagos` (the buyer), `roof-lagos`, `solar-sim` and `wind-sim`. Each name has **its own PermissionedResolver**: ENSv2 scopes a record-setter role by record key, not by name, so a shared resolver would let one plant's key rewrite another plant's records.
+
+| Record | What it holds |
+|---|---|
+| `agent-context`, `agent-endpoint[web]` (ENSIP-26) | what the agent does, where to reach it |
+| `hedera-account` | its Hedera account as CAIP-10, e.g. `hedera:testnet:0.0.x` |
+| `accounts[296]` + proof (ENSIP-28, data) | the agent's signing key, with an EIP-712 consent signed by that key (90 days) |
+| `payment-preference` (ENSIP-31, data) | the USD token on Hedera, as an ERC-7930 address |
+| `uaid` (HCS-14) | its Universal Agent ID, generated locally |
+| plants: `grid-zone`, `tech`, `capacity-kw`, `lat`, `lon`, `place`, `meter-topic`, `last-reading` | what the buyer checks offers against (location rounded) |
+
+**Being exact about the drafts:** ENSIP-28 and ENSIP-31 define EVM accounts and EVM chain ids only. Hedera has EVM chain ids (295 mainnet, 296 testnet) and our agents use ECDSA keys, so the consent proves the **agent's signing key** belongs to the name, and the native `0.0.x` account is in `hedera-account`. Using chain 295/296 and the token's long-zero address in ENSIP-31 is our reading of ERC-7930 for Hedera; the spec doesn't state it.
+
+**Delegation:** each plant has a Sepolia-only meter key that may write `meter-topic` and `last-reading` on its own name, and nothing else (`grantSetterRoles`; `grantRoles` always reverts). The seller service updates `last-reading` after each reading. `pnpm ens:isolation` proves on-chain that the roof key can't write the roof's other records or any record of another plant.
+
+```
+pnpm ens:setup       # idempotent: name, subnames, resolvers, records, meter-key grants
+pnpm ens:resolve     # fresh process, UniversalResolver only; checks consent proofs and UAIDs
+pnpm ens:isolation   # the permission test
+```

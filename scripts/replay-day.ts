@@ -8,6 +8,8 @@ import { MarketReader, marketTopic } from "@cleanhour/market";
 import { processHours, setDishonest } from "../apps/seller/src/issuing.ts";
 import { handleAccepts, postOffers, settleSold } from "../apps/seller/src/market.ts";
 import { Buyer } from "../apps/buyer/src/agent.ts";
+import { flushEns, updateLastReadings } from "../apps/seller/src/ens.ts";
+import { meterBalanceCheck } from "@cleanhour/ens";
 
 const args = process.argv.slice(2);
 const day = args.find((a) => /^\d{4}-\d{2}-\d{2}$/.test(a));
@@ -26,6 +28,12 @@ const stepMs = (minutes * 60_000) / 24;
 const health = await fetch(`${issuerUrl}/health`, { signal: AbortSignal.timeout(5000) }).then((r) => r.json()).catch(() => null);
 if (!health?.ok) {
   console.error(`issuer not reachable at ${issuerUrl}: start it with pnpm issuer`);
+  process.exit(1);
+}
+// Each plant's meter key writes last-reading once per step: refuse to start if any key can't afford the day.
+const short = await meterBalanceCheck(hours.length).catch((e) => [`meter balance check failed: ${(e as Error).message}`]);
+if (short.length) {
+  console.error(`ENS pre-flight failed, not starting:\n  ${short.join("\n  ")}\n  fund the meter keys (pnpm ens:setup tops them up to 0.01 ETH)`);
   process.exit(1);
 }
 console.log(`market replay: Lagos day ${day} on ${cfg.network}, ${hours.length} hours, ~${minutes} min; issuer facilitator ${health.facilitator}`);
@@ -54,12 +62,14 @@ try {
     const t0 = Date.now();
     console.log(`\n[${i + 1}/${hours.length}] ${h} (Lagos ${lagosRange(h)}) ended`);
     await processHours([h], lagosDayHours(day), i === 23); // M2: readings + issuance (idempotent)
+    updateLastReadings(h); // meter keys → ENS last-reading, in the background
     await postOffers([h], lagosDayHours(day));
     await buyer.step(day, lagosDayHours(day), h);
     await settleSold();
     const wait = stepMs - (Date.now() - t0);
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   }
+  await flushEns();
   console.log("\nend of day");
   await buyer.endDay(day);
   console.log(`\nbuyer audit ${link.topic(st.topics.audit.buyer!)}`);

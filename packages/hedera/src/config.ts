@@ -39,7 +39,8 @@ const own: FacilitatorSpec = { name: "own", url: process.env.OWN_FACILITATOR_URL
 const NETS = {
   testnet: {
     hederaNetwork: "testnet",
-    x402Network: "hedera:testnet" as `${string}:${string}`,
+    x402Network: "hedera:testnet" as `${string}:${string}`, // also the CAIP-2 prefix of Hedera account ids
+    evmChainId: 296, // Hedera's EVM chain id (ENSIP-28 / ERC-7930)
     mirror: "https://testnet.mirrornode.hedera.com/api/v1",
     explorer: "https://hashscan.io/testnet",
     operatorEnv: "HEDERA_OPERATOR", // funder: HEDERA_OPERATOR_ID / HEDERA_OPERATOR_KEY
@@ -66,6 +67,7 @@ const NETS = {
   mainnet: {
     hederaNetwork: "mainnet",
     x402Network: "hedera:mainnet" as `${string}:${string}`,
+    evmChainId: 295,
     mirror: "https://mainnet-public.mirrornode.hedera.com/api/v1",
     explorer: "https://hashscan.io/mainnet",
     operatorEnv: "HEDERA_MAINNET_OPERATOR", // funder only: HEDERA_MAINNET_OPERATOR_ID / _KEY

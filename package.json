@@ -15,7 +15,10 @@
     "issuer": "tsx apps/issuer/src/main.ts",
     "seller": "tsx apps/seller/src/main.ts",
     "facilitator": "tsx apps/facilitator/src/main.ts",
-    "replay": "tsx scripts/replay-day.ts"
+    "replay": "tsx scripts/replay-day.ts",
+    "ens:setup": "tsx scripts/ens-setup.ts",
+    "ens:resolve": "tsx scripts/ens-resolve.ts",
+    "ens:isolation": "tsx scripts/ens-isolation.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
@@ -25,6 +28,7 @@
   "dependencies": {
     "@cleanhour/hedera": "workspace:*",
     "@cleanhour/paid": "workspace:*",
-    "@cleanhour/market": "workspace:*"
+    "@cleanhour/market": "workspace:*",
+    "@cleanhour/ens": "workspace:*"
   }
 }

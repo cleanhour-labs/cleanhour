@@ -188,6 +188,9 @@ importers:
 
   .:
     dependencies:
+      '@cleanhour/ens':
+        specifier: workspace:*
+        version: link:packages/ens
       '@cleanhour/hedera':
         specifier: workspace:*
         version: link:packages/hedera
@@ -312,6 +315,9 @@ importers:
       '@cleanhour/energy':
         specifier: workspace:*
         version: link:../../packages/energy
+      '@cleanhour/ens':
+        specifier: workspace:*
+        version: link:../../packages/ens
       '@cleanhour/hedera':
         specifier: workspace:*
         version: link:../../packages/hedera
@@ -336,6 +342,28 @@ importers:
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))
 
   packages/energy:
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(tsx@4.23.15))
+
+  packages/ens:
+    dependencies:
+      '@cleanhour/hedera':
+        specifier: workspace:*
+        version: link:../hedera
+      '@hiero-ledger/sdk':
+        specifier: 2.91.0
+        version: 2.91.0
+      viem:
+        specifier: ^2.58.8
+        version: 2.58.8(typescript@7.0.2)(zod@4.6.7)
     devDependencies:
       '@types/node':
         specifier: ^26.6.11

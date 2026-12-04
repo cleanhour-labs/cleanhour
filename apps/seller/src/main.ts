@@ -3,6 +3,7 @@
 //   pnpm seller --live [--dishonest]                   each hour at :10, the previous hour
 import { cfg, closeAll, hourLabel, isComplete, lagosDayHours } from "@cleanhour/hedera";
 import { processHours, setDishonest, summary } from "./issuing.ts";
+import { updateLastReadings } from "./ens.ts";
 
 const args = process.argv.slice(2);
 const dishonest = args.includes("--dishonest");
@@ -30,6 +31,7 @@ try {
       const lagosDate = new Date(new Date(`${h.slice(0, 13)}:00:00Z`).getTime() + 3_600_000).toISOString().slice(0, 10);
       const day = lagosDayHours(lagosDate);
       await processHours([h], day, h === day[23]);
+      updateLastReadings(h); // meter keys update ENS last-reading in the background
     };
     await tick();
     setInterval(() => tick().catch((e) => console.error("tick failed:", (e as Error).message)), 5 * 60_000);
