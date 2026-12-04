@@ -128,7 +128,7 @@ const NETS = {
       api: "https://api.saucerswap.finance",
       slippage: 0.02,
       maxSwapUSD: "0.50",
-      minSwapUSD: "0.25",
+      minSwapUSD: "0.50", // = the cap: each swap pays ~2.66 HBAR fixed (gas + allowance), so only full swaps
       floorIssuances: 10,
       gasFallback: 1_050_000, // measured 4 Dec: a USDC->HBAR multicall used 897,018 gas
     } as SaucerSwapSpec | null,
