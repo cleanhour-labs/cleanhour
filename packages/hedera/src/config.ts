@@ -47,6 +47,21 @@ export interface FacilitatorSpec {
   url?: string;
   urlEnv?: string;
 }
+/** SaucerSwap V2 on Hedera mainnet (ids and selectors checked on chain 4 Dec). Testnet has no USDC pool, so null there. */
+export interface SaucerSwapSpec {
+  router: string; // SwapRouter V2
+  routerEvm: `0x${string}`;
+  quoter: string; // QuoterV2 (read through the mirror node when it is not rate-limited)
+  whbar: string; // WHBAR token id: the path ends in it, the router unwraps to HBAR
+  poolFee: number; // USDC/WHBAR pool 0.0.3964804: 0.15 %
+  api: string; // REST prices, no key
+  slippage: number; // amountOutMinimum = REST spot x (1 - slippage)
+  maxSwapUSD: string; // hard cap per swap
+  minSwapUSD: string; // self-funding never swaps less: below this the gas eats the HBAR
+  floorIssuances: number; // self-funding starts when the issuer's HBAR covers fewer issuances than this
+  gasFallback: number; // gas limit when the mirror cannot estimate (Hedera bills at least 80 % of the limit)
+}
+
 export const facilitatorPort = Number(process.env.FACILITATOR_PORT ?? 4022);
 const own: FacilitatorSpec = { name: "own", url: process.env.OWN_FACILITATOR_URL ?? `http://127.0.0.1:${facilitatorPort}` };
 
@@ -64,6 +79,7 @@ const NETS = {
     usdPerMWh: "3",
     approvalThresholdUSD: "1.00",
     defaultBudgetUSD: "5.00",
+    saucerswap: null as SaucerSwapSpec | null,
     vaultTopUpUSD: "10.00",
     treasurySeedUSD: "1000.00", // operator -> dc-lagos-treasury, once
     sellerSeedUSD: "5.00", // operator -> seller, for issuance fees
@@ -103,6 +119,19 @@ const NETS = {
     usdPerMWh: "3",
     approvalThresholdUSD: "1.00",
     defaultBudgetUSD: "2.00",
+    saucerswap: {
+      router: "0.0.3949434",
+      routerEvm: "0x00000000000000000000000000000000003c437a",
+      quoter: "0.0.3949424",
+      whbar: "0.0.1456986",
+      poolFee: 1500,
+      api: "https://api.saucerswap.finance",
+      slippage: 0.02,
+      maxSwapUSD: "0.50",
+      minSwapUSD: "0.25",
+      floorIssuances: 10,
+      gasFallback: 800_000,
+    } as SaucerSwapSpec | null,
     vaultTopUpUSD: "2.00",
     treasurySeedUSD: "9.00",
     sellerSeedUSD: "0.50",

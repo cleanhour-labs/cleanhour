@@ -27,6 +27,8 @@ import {
   seqUsed,
   toUnits,
   usdPrice,
+  selfFundDecision,
+  swapUsdcForHbar,
 } from "@cleanhour/hedera";
 import { weather } from "@cleanhour/energy";
 import { MarketReader, parseSupplyQuery, supplyView, type Offer } from "@cleanhour/market";
@@ -240,6 +242,39 @@ async function coverageLine() {
 }
 void coverageLine();
 setInterval(() => void coverageLine(), 30 * 60_000).unref();
+
+/**
+ * Self-funding (mainnet): when the issuer's HBAR covers fewer than floorIssuances certificates, it swaps the
+ * USDC it earned from fees for HBAR on SaucerSwap, capped per swap. Runs in the same queue as minting.
+ * SELF_FUND=off disables it. One check at start, then every 30 minutes; a failed swap is logged and retried
+ * at the next check, never in a loop.
+ */
+async function selfFund() {
+  if (!cfg.saucerswap || process.env.SELF_FUND === "off") return;
+  await serial(async () => {
+    try {
+      const d = await selfFundDecision(issuer.id.toString());
+      console.log(`self-funding: ${d.why}`);
+      if (!d.swap) return;
+      const r = await swapUsdcForHbar(issuer, d.usd);
+      const net = r.hbarAfter - r.hbarBefore;
+      await audit(st.topics.audit.issuer!, issuer, "issuer", "swap", `swap:${r.swapTx}`, {
+        usdc: d.usd,
+        hbarPerUsdc: Number(r.quote.hbarPerUsdc.toFixed(4)),
+        netHbar: net.toFixed(4),
+        gas: r.gas,
+        approveTx: r.approveTx,
+        tx: r.swapTx,
+        why: d.why,
+      });
+      console.log(`self-funding: HBAR ${r.hbarBefore.toFixed(2)} -> ${r.hbarAfter.toFixed(2)} ${link.tx(r.swapTx)}`);
+    } catch (e) {
+      console.log(`self-funding: skipped (${(e as Error).message.slice(0, 200)})`);
+    }
+  });
+}
+void selfFund();
+setInterval(() => void selfFund(), 30 * 60_000).unref();
 
 app.listen(issuerPort, "127.0.0.1", () => {
   console.log(`issuer ${issuer.id} on http://127.0.0.1:${issuerPort} (${cfg.network}), fee ${cfg.issuanceFeeUSD} USD via ${facilitator.name}, payTo ${link.account(issuer.id.toString())}`);
