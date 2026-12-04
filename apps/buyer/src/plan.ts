@@ -115,21 +115,52 @@ export interface HourPlan {
   cover: { picks: Chunk[]; units: bigint; kWh: number } | null;
   target: boolean;
   why: string;
+  dirtyBy?: "budget" | "large-waiting" | "no-supply";
 }
 
-/** Target the cheapest coverable hours (from index `from` on) that fit `budget`. Earlier hours win ties. */
-export function chooseTargets(loadByHour: number[], supply: Chunk[][], budget: bigint, from = 0): HourPlan[] {
+export interface TargetOpts {
+  /** Hours that get the first claim on the budget (where a flexible job was placed for its clean supply). */
+  priority?: Set<number>;
+  /** Purchases above this need the human's 2-of-2 signature... */
+  threshold?: bigint;
+  /** ...and at most this many of them can still happen (one waits at a time). */
+  maxLarge?: number;
+}
+
+/**
+ * Target hours (from index `from` on) within `budget`: priority (job) hours first, then the cheapest coverable
+ * hours; earlier hours win ties. Never plans more large purchases than can execute.
+ */
+export function chooseTargets(loadByHour: number[], supply: Chunk[][], budget: bigint, from = 0, opts: TargetOpts = {}): HourPlan[] {
   const plans: HourPlan[] = loadByHour.map((load, index) => ({ index, load, cover: index >= from ? coverSet(load, supply[index]) : null, target: false, why: "" }));
-  const coverable = plans.filter((p) => p.cover).sort((a, b) => (a.cover!.units < b.cover!.units ? -1 : a.cover!.units > b.cover!.units ? 1 : a.index - b.index));
+  const prio = (p: HourPlan) => (opts.priority?.has(p.index) ? 0 : 1);
+  const coverable = plans
+    .filter((p) => p.cover)
+    .sort((a, b) => prio(a) - prio(b) || (a.cover!.units < b.cover!.units ? -1 : a.cover!.units > b.cover!.units ? 1 : a.index - b.index));
   let left = budget;
+  let large = opts.maxLarge ?? Infinity;
   for (const p of coverable) {
+    const isLarge = opts.threshold !== undefined && p.cover!.units > opts.threshold;
+    if (isLarge && large <= 0) {
+      p.why = `cover costs ${p.cover!.units} units and needs the human's signature, but a large buy already waits: dirty`;
+      p.dirtyBy = "large-waiting";
+      continue;
+    }
     if (p.cover!.units <= left) {
+      if (isLarge) large--;
       p.target = true;
       left -= p.cover!.units;
       p.why = `cover ${p.load} kWh for ${p.cover!.units} units`;
-    } else p.why = `cover costs ${p.cover!.units} units, more than the budget left for it: dirty`;
+    } else {
+      p.why = `cover costs ${p.cover!.units} units, more than the budget left for it: dirty`;
+      p.dirtyBy = "budget";
+    }
   }
-  for (const p of plans) if (!p.cover && p.index >= from) p.why = `not enough clean supply for ${p.load} kWh: dirty`;
+  for (const p of plans)
+    if (!p.cover && p.index >= from) {
+      p.why = `not enough clean supply for ${p.load} kWh: dirty`;
+      p.dirtyBy = "no-supply";
+    }
   return plans;
 }
 

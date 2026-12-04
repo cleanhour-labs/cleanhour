@@ -69,7 +69,7 @@ Everything between the seller and the buyer goes through one HCS **market topic*
    - Offers are spot only (an hour that has already been certified) and expire after 24 h.
 2. **Supply feed.** The buyer pays the issuer 0.0001 USD per call (x402 on Hedera) for `GET /supply?zone=NG-LAGOS&from=&to=`: certificates the seller still holds, each with a live offer that matches the certificate's own data.
 3. **Accept → sale.** The buyer posts `accept {offerId}`. The seller replies on the topic with the sale transaction it has signed (NFT seller → buyer, USD treasury allowance → seller). Those bytes are frozen for one node and expire 120 s after their valid start. The buyer checks every leg before adding its own signature, so posted bytes can't be used for anything else.
-4. **Large buys** (over 1.00 USD) are paid from the 2-of-2 vault through a scheduled transaction. The seller checks the schedule's contents before co-signing, and it executes only after the human signs (`pnpm approve <scheduleId>`).
+4. **Large buys** (over 1.00 USD) are paid from the 2-of-2 vault through a scheduled transaction. The seller checks the schedule's contents before co-signing, and it executes only after the human signs (`pnpm approve-buy <scheduleId>`).
 
 Readers accept a market message only from the agent allowed to send that type (checked against the account that paid for the message, not a field in it).
 
@@ -113,9 +113,9 @@ The buyer is a Lagos data center's agent: a base load of 100 kWh every hour plus
 - **Certificates are at most 100 kWh each**, so a buyer can match its load instead of buying a whole plant-hour. One hour's purchase (up to 10 certificates) settles in ONE atomic transfer.
 - **Plan without hindsight.** At the start of the day it forecasts each plant's output from Open-Meteo's **day-ahead** forecast (the run issued the day before), with each plant's facts read from its ENS name, and prices it with the sellers' published rule.
 - **Shift.** Each job goes where covering it is cheapest. If no clean supply can cover it at its default time, it moves (e.g. batch-inference from 00:00 to the midday solar peak). Started jobs never move.
-- **Buy or accept dirty.** Every hour it re-plans with the real offers: the cheapest-to-cover hours that fit the remaining budget are bought, the rest are accepted as dirty with the reason logged. Purchases over 1.00 USD for an hour wait for the human's 2-of-2 signature (one at a time); spot buys continue meanwhile.
+- **Buy or accept dirty.** Every hour it re-plans with the real offers. Hours where a job was placed get the first claim on the budget (the job moved there for its clean supply); then the cheapest-to-cover hours that fit what's left are bought. The rest are accepted as dirty, with the reason logged: budget, a large buy already waiting, or no clean supply. Purchases over 1.00 USD for an hour wait for the human's 2-of-2 signature (one at a time); spot buys continue meanwhile.
 - **Check every offer itself**, beyond the issuer: the plant's ENS name (same grid zone, its Hedera account is the seller, valid consent), the certificate on-chain (plant, hour, kWh, still held, not burned), the reading on the meter topic named in ENS (posted after its hour), and physics with its own weather.
-- **Retire at once:** bought certificates go back to the issuer with a claim memo and are burned.
+- **Retire at once:** bought certificates go back to the issuer with a claim memo and are burned. At the end of every run the buyer also retires every certificate it still holds (e.g. a large buy the human signed after the run ended); `pnpm retire-held` does the same on demand.
 - **The LLM only explains** close calls and the end of the day. Offer notes, ENS values and model output are data: the dishonest seller's fake offer carries an instruction in its note, and the buyer logs it and ignores it.
 
 At the end of the day it logs clean hours against a baseline (the cheapest single certificate each hour, no shifting, same budget).

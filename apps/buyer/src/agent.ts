@@ -15,6 +15,7 @@ import {
   auditTopic,
   budgetView,
   cfg,
+  collection,
   fromUnits,
   hourLabel,
   issuerUrl,
@@ -22,6 +23,7 @@ import {
   lagosRange,
   loadState,
   mirror,
+  parseMetadata,
   party,
   payingFetch,
   retireMany,
@@ -315,7 +317,11 @@ export class Buyer {
       }
     }
     const loads = loadProfile(this.load, dayHours.length, placement.starts);
-    const targets = chooseTargets(loads, supplyMix, remaining(toDay(d)), i);
+    // Job hours get the first claim on the budget (the job was moved there for its clean supply), and the plan
+    // never counts on more large buys than can execute (one waits for the human at a time).
+    const jobHours = new Set(loads.map((l, k) => (l > this.load.baseKwh ? k : -1)).filter((k) => k >= 0));
+    const waitingNow = Object.values(loadBook().buys).some((b) => b.day === day && b.status === "scheduled");
+    const targets = chooseTargets(loads, supplyMix, remaining(toDay(d)), i, { priority: jobHours, threshold: toUnits(cfg.approvalThresholdUSD), maxLarge: waitingNow ? 0 : 1 });
     const t = targets[i];
     this.update(day, (x) => {
       x.starts = placement.starts;
@@ -346,8 +352,8 @@ export class Buyer {
           action = await this.large(day, hour, terms, offers, kWh, why);
         }
       } else action = await this.spot(day, hour, terms, offers, kWh, why);
-    } else if (!t.target && t.cover && t.cover.units > remaining(toDay(loadBook().days[day]))) {
-      action = "budget-stop";
+    } else if (t.dirtyBy === "budget") {
+      action = "budget-stop"; // the budget left can't cover this hour after the hours the plan ranks higher
     }
     this.update(day, (x) => {
       x.hours![hour].action = action;
@@ -410,8 +416,8 @@ export class Buyer {
       x.purchases = (BigInt(x.purchases) + t.priceUnits).toString(); // committed: the vault pays once the human signs
     });
     this.setBuy(t.ref, { ...base, status: "scheduled" });
-    await this.audit("schedule.waiting", `waiting:${scheduleId}`, { bundle: t.ref, hour, scheduleId, certificates: t.serials.length, kWh, priceUSD: usd(t.priceUnits), why, approve: `pnpm approve ${scheduleId}`, link: `${cfg.explorer}/schedule/${scheduleId}` });
-    this.log(`    WAITING FOR YOUR SIGNATURE: ${t.serials.length} certs, ${kWh} kWh, ${usd(t.priceUnits)} USD for ${hour}: pnpm approve ${scheduleId}`);
+    await this.audit("schedule.waiting", `waiting:${scheduleId}`, { bundle: t.ref, hour, scheduleId, certificates: t.serials.length, kWh, priceUSD: usd(t.priceUnits), why, approve: `pnpm approve-buy ${scheduleId}`, link: `${cfg.explorer}/schedule/${scheduleId}` });
+    this.log(`    WAITING FOR YOUR SIGNATURE: ${t.serials.length} certs, ${kWh} kWh, ${usd(t.priceUnits)} USD for ${hour}: pnpm approve-buy ${scheduleId}`);
     return "schedule";
   }
 
@@ -435,9 +441,54 @@ export class Buyer {
     }
   }
 
+  /**
+   * End-of-run step: retire EVERY certificate the buyer still holds (return with the claim memo for its hour,
+   * then burn), including scheduled buys that executed after a replay ended. Grouped per hour (<= 10 at a time).
+   * Idempotent: retireMany re-reads the mirror and only returns/burns what is still outstanding.
+   */
+  async retireHeld(): Promise<number> {
+    const me = this.buyer.id.toString();
+    const held: { serial: number; hour: string }[] = [];
+    let next: string | null = `/accounts/${me}/nfts?token.id=${collection()}&limit=100`;
+    for (let i = 0; next && i < 20; i++) {
+      const page: { nfts: { serial_number: number; metadata: string; deleted: boolean }[]; links: { next: string | null } } | null = await mirror.get(next);
+      if (!page) break;
+      for (const n of page.nfts) {
+        const md = parseMetadata(mirror.b64(n.metadata).toString("utf8"));
+        if (md && !n.deleted) held.push({ serial: n.serial_number, hour: md.hour });
+      }
+      next = page.links.next;
+    }
+    if (!held.length) {
+      this.log("  retire held: the buyer holds no certificates");
+      return 0;
+    }
+    const book = loadBook();
+    let done = 0;
+    for (const hour of [...new Set(held.map((h) => h.hour))].sort()) {
+      const serials = held.filter((h) => h.hour === hour).map((h) => h.serial);
+      // Prefer the bundle record, so its hour is marked clean in the day's book.
+      const entry = Object.entries(book.buys).find(([, b]) => b.status !== "retired" && b.serials.some((x) => serials.includes(x)));
+      if (entry && entry[1].serials.every((x) => serials.includes(x))) {
+        this.log(`  retire held: ${entry[1].serials.length} cert(s) for ${hour} (bundle ${entry[0]}, ${entry[1].status})`);
+        await this.retireBundle(entry[1].day, entry[0], entry[1]);
+        done += entry[1].serials.length;
+        continue;
+      }
+      for (let i = 0; i < serials.length; i += 10) {
+        const batch = serials.slice(i, i + 10);
+        const r = await retireMany(batch, `dc-lagos ${hour}`);
+        this.log(`  retire held: ${r.burned.length} cert(s) for ${hour} (burn ${r.burnTx})`);
+        done += r.burned.length;
+      }
+    }
+    return done;
+  }
+
   // ---------- end of day: coverage vs baseline, explanation ----------
   async endDay(day: string, dayHours: string[]) {
     await this.settleSchedules(day);
+    await this.retireHeld();
     const d = loadBook().days[day];
     const loads = dayHours.map((h) => d.hours?.[h]?.load ?? this.load.baseKwh);
     const bought = dayHours.map((h) => d.hours?.[h]?.boughtKwh ?? 0);

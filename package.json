@@ -9,7 +9,6 @@
   "scripts": {
     "setup": "tsx scripts/setup.ts",
     "e2e": "tsx scripts/e2e.ts",
-    "approve": "tsx scripts/approve.ts",
     "test": "pnpm -r test",
     "typecheck": "pnpm --filter @cleanhour/hedera exec tsc -p .",
     "issuer": "tsx apps/issuer/src/main.ts",
@@ -18,7 +17,9 @@
     "replay": "tsx scripts/replay-day.ts",
     "ens:setup": "tsx scripts/ens-setup.ts",
     "ens:resolve": "tsx scripts/ens-resolve.ts",
-    "ens:isolation": "tsx scripts/ens-isolation.ts"
+    "ens:isolation": "tsx scripts/ens-isolation.ts",
+    "approve-buy": "tsx scripts/approve.ts",
+    "retire-held": "tsx scripts/retire-held.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

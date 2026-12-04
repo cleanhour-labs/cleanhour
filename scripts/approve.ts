@@ -1,9 +1,9 @@
-// Human cosign for a pending large buy: pnpm approve <scheduleId>
+// Human cosign for a pending large buy: pnpm approve-buy <scheduleId>
 import { approve, closeAll, keyFor, link, scheduleStatus } from "@cleanhour/hedera";
 
 const id = process.argv[2];
 if (!id || !/^\d+\.\d+\.\d+$/.test(id)) {
-  console.error("usage: pnpm approve <scheduleId>");
+  console.error("usage: pnpm approve-buy <scheduleId>");
   process.exit(1);
 }
 try {

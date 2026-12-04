@@ -56,3 +56,19 @@ describe("budget targets", () => {
   it("hours before `from` are never targeted (no buying the past twice)", () => expect(chooseTargets([100, 100], supply.slice(0, 2), 10_000_000n, 1)[0].target).toBe(false));
   it("clean hours count full coverage only", () => expect(cleanHours([100, 400], [100, 399])).toBe(1));
 });
+
+describe("job hours first, and only executable large buys", () => {
+  const c = (kWh: number, units: bigint, k: string): Chunk => ({ key: k, plant: "x", kWh, units });
+  const sup = [[c(100, 300_000n, "a")], [c(400, 1_200_000n, "b")], [c(100, 300_000n, "c")]];
+  it("a job hour inside a small budget gets the budget before cheaper base hours", () => {
+    const t = chooseTargets([100, 400, 100], sup, 1_500_000n, 0, { priority: new Set([1]), threshold: 1_000_000n, maxLarge: 1 });
+    expect(t.map((x) => x.target)).toEqual([true, true, false]);
+    expect(t[2].dirtyBy).toBe("budget");
+  });
+  it("with a large buy already waiting, no budget is held for another one", () => {
+    const t = chooseTargets([100, 400, 100], sup, 1_500_000n, 0, { priority: new Set([1]), threshold: 1_000_000n, maxLarge: 0 });
+    expect(t.map((x) => x.target)).toEqual([true, false, true]);
+    expect(t[1].dirtyBy).toBe("large-waiting");
+  });
+  it("no supply is labelled as such", () => expect(chooseTargets([100], [[]], 1_000_000n)[0].dirtyBy).toBe("no-supply"));
+});

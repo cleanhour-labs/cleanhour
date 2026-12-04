@@ -109,7 +109,8 @@ const NETS = {
       "solar-sim": { tech: "solar", capacityKw: 750, simulated: true, ...solarAt },
       "wind-sim": { tech: "wind", capacityKw: 400, simulated: true, ...windAt },
     } as Record<string, PlantSpec>,
-    initialHbar: { issuer: 35, seller: 3, buyer: 4, treasury: 2, vault: 1, facilitator: 3 }, // issuer: ~74 certs/day (<=100 kWh) x ~0.45
+    // ~90 HBAR funded: issuer covers two full days (~74 certs/day x 0.42 measured = ~31/day) + the pre-flight margin.
+    initialHbar: { issuer: 66, seller: 4, buyer: 5, treasury: 3, vault: 1, facilitator: 3 },
   },
 };
 
@@ -150,10 +151,10 @@ export const market = {
 
 /** Measured HBAR costs (testnet, Dec 2026) for the pre-flight check, with a safety margin applied on top. */
 export const hbarCost = {
-  certificate: 0.45, // issuer: mint ~0.405 + delivery transfer + audit message
+  certificate: 0.42, // issuer, measured on testnet 4 Dec: 150 certs = 62.6 HBAR (mint, delivery, audit, burn)
   topicMessage: 0.001, // seller: one reading or audit message
   settle: 0.002, // facilitator fee payer: one x402 transfer
-  margin: 1.25,
+  margin: 1.1,
 };
 
 export const issuerPort = Number(process.env.ISSUER_PORT ?? 4021);
