@@ -121,3 +121,19 @@ The buyer is a Lagos data center's agent: a base load of 100 kWh every hour plus
 - **The LLM only explains** close calls and the end of the day. Offer notes, ENS values and model output are data: the dishonest seller's fake offer carries an instruction in its note, and the buyer logs it and ignores it.
 
 At the end of the day it logs clean hours against a baseline (the cheapest single certificate each hour, no shifting, same budget).
+
+## Hedera Agent Kit
+
+The buyer side's own actions run as **Hedera Agent Kit** tools (`@hashgraph/hedera-agent-kit` v4, AUTONOMOUS mode, no LLM), each with the kit's **`HcsAuditTrailHook`** writing an audit entry (tool, parameters, transaction id, status) to the buyer's HCS audit topic:
+
+| Action | Agent Kit tool | Signed by |
+|---|---|---|
+| Daily budget (HTS allowance) | `approve_token_allowance_tool` | dc-lagos-treasury |
+| Fee float for x402 calls, vault funding | `transfer_fungible_token_tool` | dc-lagos-treasury |
+| Retirement return (claim memo) | `transfer_non_fungible_token_tool` | buyer |
+
+Steps that need several parties stay on the Hedera SDK, because the kit has no tool for them: the atomic sale (seller and buyer both sign one transfer), the scheduled 2-of-2 large buy, and the issuer's burn. The kit's audit entries sit next to our structured JSON events on the same topic.
+
+## Live mode
+
+`pnpm live --dishonest` runs the whole market in real time: at :10 past each hour, the hour that just ended goes through the same steps as a replay step, and at the Lagos day boundary the buyer closes the day and plans the next. It catches up a missed hour on restart, and one lock keeps a live process and a replay from running at once.

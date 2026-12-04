@@ -20,7 +20,8 @@
     "ens:isolation": "tsx scripts/ens-isolation.ts",
     "approve-buy": "tsx scripts/approve.ts",
     "retire-held": "tsx scripts/retire-held.ts",
-    "testnet:fresh": "tsx scripts/testnet-fresh.ts"
+    "testnet:fresh": "tsx scripts/testnet-fresh.ts",
+    "live": "tsx scripts/live.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

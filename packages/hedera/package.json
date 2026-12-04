@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@hashgraph/hedera-agent-kit": "4.2.0",
     "@hiero-ledger/sdk": "^2.91.0",
     "@x402/core": "^2.33.0",
     "@x402/fetch": "^2.33.0",

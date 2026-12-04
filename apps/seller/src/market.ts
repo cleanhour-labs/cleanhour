@@ -11,6 +11,7 @@ import {
   cfg,
   chunkKwh,
   collection,
+  lagosDate,
   fromUnits,
   kwhToWh,
   market,
@@ -125,7 +126,7 @@ export async function postOffers(hours: string[], dayHours: string[], log = cons
 export async function postFakeOffer(nightHour: string, log = console.log): Promise<string | null> {
   const seller = party("seller");
   const mb = loadMarketBook();
-  const fakeKey = `fake:${nightHour}`;
+  const fakeKey = `fake:${lagosDate(nightHour)}`; // one fake offer per Lagos day, remembered across restarts
   if ((mb as MarketBook & { fakes?: Record<string, string> }).fakes?.[fakeKey]) return null;
   const real = Object.entries(mb.offers).find(([, o]) => o.plant === "wind-sim" && o.hour === nightHour);
   if (!real) return null;

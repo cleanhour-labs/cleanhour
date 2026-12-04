@@ -10,6 +10,7 @@ import { handleAccepts, postFakeOffer, postOffers, settleSold } from "../apps/se
 import { Buyer } from "../apps/buyer/src/agent.ts";
 import { flushEns, updateLastReadings } from "../apps/seller/src/ens.ts";
 import { meterBalanceCheck } from "@cleanhour/ens";
+import { takeLock } from "./lock.ts";
 
 const args = process.argv.slice(2);
 const day = args.find((a) => /^\d{4}-\d{2}-\d{2}$/.test(a));
@@ -19,6 +20,7 @@ if (!day) {
   process.exit(1);
 }
 const dishonest = args.includes("--dishonest");
+takeLock(`replay ${day}`);
 setDishonest(dishonest);
 let fakePosted = false;
 

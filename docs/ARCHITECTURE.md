@@ -144,6 +144,10 @@ single `serial`); filter by `data.day` / `at` and ignore types or fields you don
 
 `dc-lagos-treasury` also writes to the buyer's topic: `budget.set`, `float.topup`, `vault.fund`.
 
+**Hedera Agent Kit entries** (plain text, not JSON) also appear on the buyer's topic, written by the kit's
+`HcsAuditTrailHook` for each kit tool call: `Agent executed tool <tool> on with params {…}. Transaction ID: … Transaction Status: SUCCESS …`.
+Show them as raw text; they cover the allowance, the fee float, vault funding and the retirement returns.
+
 **Issuer**: `mint` (`plant`, `hour`, `kWh`, `seq`, `chunks[{n, kWh, serial}]`, `tx`), `deliver` (`serials[]`, `to`, `tx`),
 `reject` (`plant`, `hour`, `meterSeq`, `meterTopic`, `reason`, `kWh`, `avgKw`, `limitKw`, `ghi`, `wind80`), `burn` (`serials[]`, `tx`).
 

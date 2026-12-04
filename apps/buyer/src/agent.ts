@@ -4,7 +4,6 @@
 // close calls; offer text and notes are data.
 import fs from "node:fs";
 import path from "node:path";
-import { TransferTransaction } from "@hiero-ledger/sdk";
 import {
   BudgetError,
   LAGOS_ZONE,
@@ -18,6 +17,8 @@ import {
   collection,
   fromUnits,
   hourLabel,
+  kit,
+  kitAmount,
   issuerUrl,
   lagosDate,
   lagosRange,
@@ -204,9 +205,13 @@ export class Buyer {
     const target = toUnits(cfg.buyerFloatUSD);
     if (bal >= target / 2n) return;
     const amount = target - bal;
-    const resp = await new TransferTransaction().addTokenTransfer(tok, this.treasury.id, -amount).addTokenTransfer(tok, this.buyer.id, amount).setTransactionMemo("buyer float for x402 fees").execute(this.treasury.client);
-    await resp.getReceipt(this.treasury.client);
-    const tx = resp.transactionId.toString();
+    // Hedera Agent Kit tool, audited to the buyer's topic by the kit's HcsAuditTrailHook.
+    const tx = await kit(this.treasury, "transfer_fungible_token_tool", {
+      tokenId: tok,
+      senderAccountId: this.treasury.id.toString(),
+      transfers: [{ accountId: this.buyer.id.toString(), amount: kitAmount(amount) }],
+      transactionMemo: "buyer float for x402 fees",
+    }, this.topic);
     await mirror.waitFor(() => mirror.tokenBalance(this.buyer.id.toString(), tok), (b) => b >= target);
     await audit(this.topic, this.treasury, "dc-lagos-treasury", "float.topup", `float:${tx}`, { amount: usd(amount), tx });
     this.log(`  float topped up by ${usd(amount)} USD (${tx})`);
@@ -328,6 +333,20 @@ export class Buyer {
       const prev = x.hours![hour];
       x.hours![hour] = { load: loads[i], boughtKwh: prev?.boughtKwh ?? 0, clean: prev?.clean ?? false, action: prev?.action ?? "pending", supply: prev?.supply ?? actual.map((c) => ({ kWh: c.kWh, units: c.units.toString() })) };
     });
+    // A purchase interrupted between "accepted" and submit (process stopped): did it land on-chain?
+    for (const [bundle, b] of Object.entries(loadBook().buys)) {
+      if (b.day !== day || b.hour !== hour || b.status !== "accepted" || b.scheduleId) continue;
+      const owners = await Promise.all(b.serials.map((sn) => mirror.nft(collection(), sn)));
+      const landed = owners.every((o) => o?.owner === this.buyer.id.toString() || o?.deleted);
+      this.setBuy(bundle, { ...b, status: landed ? "bought" : "failed", reason: landed ? undefined : "interrupted before submit (sale bytes expire in 120 s)" });
+      this.log(`    resumed: purchase ${bundle} for ${hour} ${landed ? "landed on-chain" : "never submitted, will retry"}`);
+      if (landed) {
+        this.update(day, (x) => {
+          x.purchases = (BigInt(x.purchases) + BigInt(b.priceUnits)).toString();
+        });
+        await this.retireBundle(day, bundle, { ...b, status: "bought" });
+      }
+    }
     // A resumed run never buys an hour twice.
     const already = Object.values(loadBook().buys).find((b) => b.day === day && b.hour === hour && b.status !== "failed" && b.status !== "declined");
     if (already) {
