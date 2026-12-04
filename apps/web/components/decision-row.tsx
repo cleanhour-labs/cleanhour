@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, ChevronDown } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Award, ChevronDown } from "lucide-react";
 import type { Hour, HourState } from "@/lib/types";
 import { hh, hourRange } from "@/lib/time";
 import { STATE_LABEL, kwh, price, tally } from "@/lib/view";
@@ -30,7 +30,7 @@ export function DecisionRow({ h }: { h: Hour }) {
   const cheapest = h.offers.length ? Math.min(...h.offers.map((o) => o.priceUSD)) : undefined;
   return (
     <li className="border-t line first:border-t-0">
-      <details className={`decision group -mx-2 rounded-[10px] decision-${h.state}`}>
+      <details name="decision" className={`decision group -mx-2 rounded-[10px] decision-${h.state}`}>
         <summary className="grid h-11 cursor-pointer list-none grid-cols-[44px_16px_1fr_auto_16px] items-center gap-2 rounded-[10px] px-2 transition-colors hover:bg-paper [&::-webkit-details-marker]:hidden">
           <span className="num text-[12px] text-muted">{hh(h.lagos)}:00</span>
           <Square state={h.state} />
@@ -54,8 +54,16 @@ export function DecisionRow({ h }: { h: Hour }) {
           </p>
           <p className="mt-3 flex flex-wrap items-center gap-2">
             {serials.slice(0, 4).map((x) => (
-              <Link key={x} href={`/certificates/${x}`} className="num rounded-[6px] border line bg-surface px-2 py-1 text-[12px] transition-colors hover:bg-paper">
-                #{x}
+              <Link
+                key={x}
+                href={`/certificates/${x}`}
+                className="group/cert inline-flex h-8 items-center gap-1.5 rounded-full border border-green/30 bg-green-wash pr-2.5 pl-2 text-[13px] text-green transition-[background-color,border-color,transform] hover:border-green/60 active:scale-[0.98]"
+              >
+                <Award size={14} strokeWidth={1.8} aria-hidden="true" />
+                <span>
+                  Certificate <span className="num font-medium">#{x}</span>
+                </span>
+                <ArrowUpRight size={13} strokeWidth={1.8} className="transition-transform group-hover/cert:translate-x-0.5 group-hover/cert:-translate-y-0.5" aria-hidden="true" />
               </Link>
             ))}
             {serials.length > 4 ? <span className="text-[12px] text-muted">and {serials.length - 4} more</span> : null}

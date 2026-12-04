@@ -201,6 +201,12 @@
     background: var(--leaf);
     color: #0f2a1c;
   }
+  /* Hours still to come: a lifted square with a clear edge, so the rest of the day is visible on the dark ground. */
+  .dark .cell-future {
+    background: var(--well);
+    border-color: color-mix(in srgb, var(--ink) 22%, transparent);
+  }
+
   /* On the dark ground the bought square is light mint, so its dot turns dark to stay visible. */
   .dark .cell-bought::after {
     background: #0f3a26;
@@ -340,8 +346,19 @@
 
   /* Controls: a buy waiting for a person breathes softly until it is signed. */
   .waiting-card {
-    background: color-mix(in srgb, var(--green-wash) 45%, transparent);
-    border: 1.5px dashed color-mix(in srgb, var(--green) 45%, transparent);
+    position: relative;
+    background: color-mix(in srgb, var(--sunk) 55%, transparent);
+    border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  .waiting-card::before {
+    content: "";
+    position: absolute;
+    top: 12px;
+    bottom: 12px;
+    left: 0;
+    width: 3px;
+    border-radius: 0 3px 3px 0;
+    background: repeating-linear-gradient(to bottom, var(--green) 0 6px, transparent 6px 10px);
   }
   .waiting-pulse {
     animation: pulse-ring 2.4s var(--ease-out) infinite;
