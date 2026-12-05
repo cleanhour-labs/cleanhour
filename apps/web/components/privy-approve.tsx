@@ -7,6 +7,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowUpRight, PenLine } from "lucide-react";
 import { usePrivyWallet } from "@/lib/privy-wallet";
+import { ApproveButton } from "@/components/approve-button";
+import type { Net } from "@/lib/network";
 
 function PrivyApproveInner({ agent, scheduleId, explorer }: { agent: string; scheduleId: string; explorer: string }) {
   const w = usePrivyWallet();
@@ -54,6 +56,28 @@ export function PrivyApprove(props: { agent: string; scheduleId: string; explore
   return (
     <NeedsPrivy>
       <PrivyApproveInner {...props} />
+    </NeedsPrivy>
+  );
+}
+
+/** The owner's own Hedera account (HashPack) approves: the service checks the terms, then HashPack signs natively. */
+function HashPackApproveInner({ agent, scheduleId, account, net, explorer }: { agent: string; scheduleId: string; account: string; net: Net; explorer: string }) {
+  const w = usePrivyWallet();
+  const precheck = async (): Promise<"ok" | "executed"> => {
+    if (!w.authenticated) {
+      w.login();
+      throw new Error("Sign in first, then approve");
+    }
+    const p = await w.call<{ executed?: boolean }>("approve/prepare", { agent, scheduleId });
+    return p.executed ? "executed" : "ok";
+  };
+  return <ApproveButton scheduleId={scheduleId} wallet={account} net={net} explorer={explorer} precheck={precheck} />;
+}
+
+export function HashPackApprove(props: { agent: string; scheduleId: string; account: string; net: Net; explorer: string }) {
+  return (
+    <NeedsPrivy>
+      <HashPackApproveInner {...props} />
     </NeedsPrivy>
   );
 }

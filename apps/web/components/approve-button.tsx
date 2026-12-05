@@ -41,12 +41,15 @@ function connectorFor(net: Net): Promise<Connector> {
  * for that wallet; any other account is refused before anything is signed. The server checked the schedule's
  * contents against the buyer's audit entry before showing this button.
  */
-export function ApproveButton({ scheduleId, wallet, net, explorer }: { scheduleId: string; wallet: string; net: Net; explorer: string }) {
+export function ApproveButton({ scheduleId, wallet, net, explorer, precheck }: { scheduleId: string; wallet: string; net: Net; explorer: string; precheck?: () => Promise<"ok" | "executed"> }) {
   const router = useRouter();
   const [state, setState] = useState<{ k: "idle" | "busy" | "done" | "error"; msg?: string; tx?: string }>({ k: "idle" });
   const run = async () => {
-    setState({ k: "busy", msg: "Connecting your wallet" });
+    setState({ k: "busy", msg: precheck ? "Checking the purchase" : "Connecting your wallet" });
     try {
+      // The agent service re-checks the schedule on the ledger against what the agent recorded.
+      if (precheck && (await precheck()) === "executed") return setState({ k: "done", tx: undefined });
+      setState({ k: "busy", msg: "Connecting your wallet" });
       const dc = await connectorFor(net);
       const mine = () => dc.signers.find((s) => s.getAccountId().toString() === wallet);
       if (!mine()) {
@@ -70,6 +73,7 @@ export function ApproveButton({ scheduleId, wallet, net, explorer }: { scheduleI
       setState({ k: "error", msg: /reject|denied|cancel/i.test(m) ? "Cancelled in the wallet" : m.slice(0, 160) });
     }
   };
+  if (state.k === "done" && !state.tx) return <span className="approve-done">Already approved</span>;
   if (state.k === "done")
     return (
       <a href={`${explorer}/transaction/${state.tx}`} target="_blank" rel="noreferrer" className="approve-done">

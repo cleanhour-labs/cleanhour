@@ -26,6 +26,8 @@ export interface AgentRecord {
   createdAt: string;
   status: "creating" | "active" | "retired";
   approverKey: string; // owner's wallet public key, compressed ECDSA hex
+  /** Set when the approver is the owner's own Hedera account (e.g. HashPack): it signs approvals natively. */
+  approverAccount?: string;
   rules: AgentRules;
   accounts: Partial<{ buyer: string; treasury: string; vault: string }>;
   auditTopic?: string;
@@ -88,7 +90,8 @@ export function agentContext(r: AgentRecord): AgentContext {
 export interface NewBuyer {
   name: string;
   ownerId: string; // Privy user id (hashed before storing)
-  approverKey: string; // compressed ECDSA public key hex, recovered from the owner's signature by the caller
+  approverKey: string; // compressed ECDSA public key hex: recovered from the owner's signature, or their account's key
+  approverAccount?: string; // the owner's Hedera account whose key that is (HashPack), if any
   rules: AgentRules;
   usdPerNgn: number; // for sizing the test-USD deposit only
 }
@@ -112,7 +115,7 @@ export async function createBuyerAgent(n: NewBuyer, log: (s: string) => void = c
   if (r?.status === "active") return r; // idempotent: a repeat returns the existing agent
   if (!r && listAgents({ all: true }).filter((x) => x.status !== "retired").length >= MAX_AGENTS) throw new RegistryError(429, `the market is full (${MAX_AGENTS} agents)`);
   const userKey = PublicKey.fromStringECDSA(n.approverKey);
-  r ??= { v: 1, name: n.name, role: "buyer", owner, createdAt: new Date().toISOString(), status: "creating", approverKey: n.approverKey, rules: n.rules, accounts: {}, txs: {} };
+  r ??= { v: 1, name: n.name, role: "buyer", owner, createdAt: new Date().toISOString(), status: "creating", approverKey: n.approverKey, ...(n.approverAccount ? { approverAccount: n.approverAccount } : {}), rules: n.rules, accounts: {}, txs: {} };
   saveAgent(r);
 
   const op = operator();
@@ -158,7 +161,7 @@ export async function createBuyerAgent(n: NewBuyer, log: (s: string) => void = c
       name: n.name,
       owner,
       accounts: r.accounts,
-      approver: `wallet key ${n.approverKey}`,
+      approver: n.approverAccount ? `Hedera account ${n.approverAccount}` : `wallet key ${n.approverKey}`,
       rules: n.rules,
       funded: { usd: r.fundedUSD, tx: r.txs.fund },
     });

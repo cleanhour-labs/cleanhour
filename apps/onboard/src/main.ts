@@ -8,9 +8,11 @@ import { ApproveError, prepare, submit } from "./approve.ts";
 import { signerKey, signupHash } from "./keys.ts";
 import { parseRules, RulesError } from "./rules.ts";
 import { Limiter } from "./limits.ts";
+import { hederaAccountFor, linkedWallets } from "./wallet.ts";
 
 const appId = process.env.PRIVY_APP_ID?.trim() ?? "";
 const invite = process.env.SIGNUP_INVITE_CODE?.trim() ?? "";
+const appSecret = process.env.PRIVY_APP_SECRET?.trim() ?? ""; // only to read which wallets a person signed in with
 const port = Number(process.env.ONBOARD_PORT ?? 4041);
 if (!/^[A-Za-z0-9_-]{8,64}$/.test(appId)) throw new Error("PRIVY_APP_ID missing from .env");
 if (invite.length < 4) throw new Error("SIGNUP_INVITE_CODE missing from .env (4+ characters)");
@@ -40,6 +42,7 @@ const publicView = (r: AgentRecord) => ({
   accounts: r.accounts,
   auditTopic: r.auditTopic,
   approverKey: r.approverKey,
+  approverAccount: r.approverAccount,
   rules: r.rules,
   fundedUSD: r.fundedUSD,
   txs: r.txs,
@@ -77,7 +80,7 @@ app.get("/api/me", auth, (_req, res) => {
 
 app.post("/api/join/buyer", auth, async (req, res) => {
   const user = res.locals.user as string;
-  const b = req.body as { invite?: unknown; name?: unknown; signature?: unknown; rules?: unknown };
+  const b = req.body as { invite?: unknown; name?: unknown; signature?: unknown; rules?: unknown; approver?: unknown; wallet?: unknown };
   if (typeof b.invite !== "string" || b.invite !== invite) return void res.status(401).json({ error: "wrong invite code" });
   if (!cfg.signupOpen) return void res.status(403).json({ error: "sign-up is closed on this network" });
   const name = typeof b.name === "string" ? b.name.trim().toLowerCase() : "";
@@ -87,19 +90,37 @@ app.post("/api/join/buyer", auth, async (req, res) => {
   } catch (e) {
     return void res.status(400).json({ error: (e as RulesError).message });
   }
-  if (typeof b.signature !== "string") return void res.status(400).json({ error: "wallet signature missing" });
   let approverKey: string;
-  try {
-    approverKey = await signerKey(signupHash(name, user), b.signature);
-  } catch {
-    return void res.status(400).json({ error: "bad wallet signature" });
+  let approverAccount: string | undefined;
+  if (b.approver === "hedera") {
+    // Their own Hedera account (HashPack): the wallet must be one Privy saw them sign in with.
+    const wallet = typeof b.wallet === "string" ? b.wallet.toLowerCase() : "";
+    if (!appSecret) return void res.status(503).json({ error: "wallet accounts are not set up on this server" });
+    try {
+      const mine = await linkedWallets(user, appId, appSecret);
+      if (!mine.includes(wallet)) return void res.status(403).json({ error: "that wallet is not one you signed in with" });
+      const acct = await hederaAccountFor(wallet);
+      if (!acct) return void res.status(400).json({ error: "no Hedera account with an ECDSA key for that wallet on this network" });
+      approverKey = acct.key;
+      approverAccount = acct.account;
+    } catch (e) {
+      console.error(`wallet lookup failed: ${(e as Error).message}`);
+      return void res.status(502).json({ error: "could not check your wallet: try again" });
+    }
+  } else {
+    if (typeof b.signature !== "string") return void res.status(400).json({ error: "wallet signature missing" });
+    try {
+      approverKey = await signerKey(signupHash(name, user), b.signature);
+    } catch {
+      return void res.status(400).json({ error: "bad wallet signature" });
+    }
   }
   const existing = loadAgent(name);
   if (!existing && (!joinHour.take("all") || !joinDay.take("all"))) return void res.status(429).json({ error: "too many sign-ups right now: try again later" });
   if (creating.has(name)) return void res.status(409).json({ error: "already being created" });
   creating.add(name);
   try {
-    const r = await createBuyerAgent({ name, ownerId: user, approverKey, rules, usdPerNgn: 1 / 1350 }, (s) => console.log(s));
+    const r = await createBuyerAgent({ name, ownerId: user, approverKey, approverAccount, rules, usdPerNgn: 1 / 1350 }, (s) => console.log(s));
     res.json(publicView(r));
   } catch (e) {
     if (e instanceof RegistryError) return void res.status(e.status).json({ error: e.message });

@@ -7,7 +7,7 @@ import { NET_INFO } from "@/lib/network";
 import { lagosOf, hh, dayShort } from "@/lib/time";
 import { LedgerId, PageTitle, Panel, TextLink } from "@/components/ui";
 import { Feed, IdRow, Tile } from "@/components/agent-parts";
-import { PrivyApprove } from "@/components/privy-approve";
+import { HashPackApprove, PrivyApprove } from "@/components/privy-approve";
 
 export async function generateMetadata({ params }: { params: Promise<{ name: string }> }): Promise<Metadata> {
   return { title: `${(await params).name} buyer agent` };
@@ -102,7 +102,11 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
                     Paid from your vault once you sign. Schedule <LedgerId id={w.scheduleId} kind="schedule" live={live} />
                   </p>
                 </div>
-                <PrivyApprove agent={a.name} scheduleId={w.scheduleId} explorer={explorer} />
+                {a.approverAccount ? (
+                  <HashPackApprove agent={a.name} scheduleId={w.scheduleId} account={a.approverAccount} net={net} explorer={explorer} />
+                ) : (
+                  <PrivyApprove agent={a.name} scheduleId={w.scheduleId} explorer={explorer} />
+                )}
               </li>
             ))}
           </ul>
@@ -123,10 +127,14 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
             <IdRow icon={<KeyRound size={14} strokeWidth={1.6} />} k="Vault (agent + your wallet)">
               <LedgerId id={a.accounts.vault} kind="account" live={live} />
             </IdRow>
-            <IdRow icon={<Fingerprint size={14} strokeWidth={1.6} />} k="Your approver key">
-              <span className="num text-[12px]" title={a.approverKey}>
-                {a.approverKey.slice(0, 10)}…{a.approverKey.slice(-6)}
-              </span>
+            <IdRow icon={<Fingerprint size={14} strokeWidth={1.6} />} k={a.approverAccount ? "Approves large buys (your HashPack)" : "Your approver key (Privy wallet)"}>
+              {a.approverAccount ? (
+                <LedgerId id={a.approverAccount} kind="account" live={live} />
+              ) : (
+                <span className="num text-[12px]" title={a.approverKey}>
+                  {a.approverKey.slice(0, 10)}…{a.approverKey.slice(-6)}
+                </span>
+              )}
             </IdRow>
             <IdRow icon={<ScrollText size={14} strokeWidth={1.6} />} k="Audit trail">
               <LedgerId id={a.auditTopic} kind="topic" live={live} />

@@ -46,5 +46,9 @@ export function usePrivyWallet() {
     [getAccessToken],
   );
 
-  return { ready: ready && walletsReady, authenticated, userId: user?.id ?? null, login, wallet: embedded, outside: wallets.find((w) => w.walletClientType !== "privy"), signHash, call };
+  // The outside wallet they signed in with (e.g. HashPack), from the account record: present even when not connected now.
+  const linked = (user?.linkedAccounts ?? []).find((a) => a.type === "wallet" && "walletClientType" in a && a.walletClientType !== "privy" && "chainType" in a && a.chainType === "ethereum") as
+    | { address: string; walletClientType?: string }
+    | undefined;
+  return { linked: linked ? { address: linked.address, client: linked.walletClientType ?? "wallet" } : null, ready: ready && walletsReady, authenticated, userId: user?.id ?? null, login, wallet: embedded, outside: wallets.find((w) => w.walletClientType !== "privy") ?? null, signHash, call };
 }

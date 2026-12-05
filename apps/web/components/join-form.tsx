@@ -27,6 +27,8 @@ function JoinFormInner() {
   const [threshold, setThreshold] = useState("0.50");
   const [jobs, setJobs] = useState<Job[]>([]);
   const [invite, setInvite] = useState("");
+  const [approver, setApprover] = useState<"hedera" | "privy" | null>(null);
+  const useHedera = (approver ?? (w.linked ? "hedera" : "privy")) === "hedera" && !!w.linked;
   const [state, setState] = useState<{ k: "idle" | "busy" | "error"; msg?: string }>({ k: "idle" });
 
   const step = !w.authenticated ? 0 : state.k === "busy" && state.msg?.startsWith("Creating") ? 3 : state.k === "busy" ? 2 : 1;
@@ -37,15 +39,18 @@ function JoinFormInner() {
     if (!w.authenticated) return w.login();
     if (!nameOk) return setState({ k: "error", msg: "Name: 3 to 24 lowercase letters, digits or -" });
     try {
-      setState({ k: "busy", msg: "Confirm in your Privy wallet" });
-      const signature = await w.signHash(signupHash(name, w.userId!));
+      let signature: string | undefined;
+      if (!useHedera) {
+        setState({ k: "busy", msg: "Confirm in your Privy wallet" });
+        signature = await w.signHash(signupHash(name, w.userId!));
+      }
       setState({ k: "busy", msg: "Creating the agent, its vault and audit trail on Hedera" });
       const rules = {
         budgetNGN: Number(budget),
         approvalThresholdUSD: threshold,
         load: { baseKwh: Number(base), jobs: jobs.map((j) => ({ id: j.id, kWh: Number(j.kWh), hours: Number(j.hours), earliest: Number(j.earliest), deadline: Number(j.deadline) })) },
       };
-      await w.call("join/buyer", { invite, name, rules, signature });
+      await w.call("join/buyer", useHedera ? { invite, name, rules, approver: "hedera", wallet: w.linked!.address } : { invite, name, rules, signature });
       router.push(`/buyer/${name}?new=1`);
     } catch (err) {
       const m = (err as Error).message ?? String(err);
@@ -119,6 +124,26 @@ function JoinFormInner() {
           ) : null}
         </section>
 
+        {w.linked ? (
+          <section className="panel grid gap-3 p-5 md:p-6">
+            <h2 className="panel-title">Who approves large buys</h2>
+            {(
+              [
+                ["hedera", `My ${w.linked.client === "unknown" ? "wallet" : w.linked.client} account`, `The Hedera account of ${w.linked.address.slice(0, 8)}…${w.linked.address.slice(-4)}. Approving opens your wallet and you sign there (it pays a fee of about 0.001 USD in HBAR).`],
+                ["privy", "My Privy wallet", "Approve with a Privy confirmation; we pay the fee. Works the same from any device you sign in on."],
+              ] as const
+            ).map(([k, title, text]) => (
+              <label key={k} className={`flex cursor-pointer gap-3 rounded-[12px] border p-4 ${(useHedera ? "hedera" : "privy") === k ? "border-ink/40 bg-paper" : "line"}`}>
+                <input type="radio" name="approver" checked={(useHedera ? "hedera" : "privy") === k} onChange={() => setApprover(k)} className="mt-1" />
+                <span>
+                  <span className="block text-[14px]">{title}</span>
+                  <span className="block text-[12px] text-muted">{text}</span>
+                </span>
+              </label>
+            ))}
+          </section>
+        ) : null}
+
         <section className="panel grid gap-4 p-5 md:p-6">
           <label className="field">
             Invite code
@@ -132,7 +157,9 @@ function JoinFormInner() {
           {state.k === "error" ? <p className="text-[13px] text-coral-text">{state.msg}</p> : null}
           {w.authenticated ? (
             <p className="text-[12px] text-muted">
-              Your Privy wallet signs once to become the approver{w.outside ? ` (you signed in with ${w.outside.walletClientType}; approvals use your Privy wallet)` : ""}. Nothing is spent from it: we pay the network fees.
+              {useHedera
+                ? "Your wallet account becomes the vault's second key. Nothing is signed now; nothing is spent from it at sign-up."
+                : "Your Privy wallet signs once to become the approver. Nothing is spent from it: we pay the network fees."}
             </p>
           ) : null}
         </section>

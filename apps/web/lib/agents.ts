@@ -22,6 +22,7 @@ export interface AgentPublic {
   accounts: { buyer: string; treasury: string; vault: string };
   auditTopic: string;
   approverKey: string;
+  approverAccount?: string; // their own Hedera account (HashPack) approves, natively
   rules: AgentRules;
   fundedUSD?: string;
   txs: Record<string, string>;
@@ -33,6 +34,7 @@ function clean(x: unknown): AgentPublic | null {
   const a = r.accounts ?? {};
   if (![a.buyer, a.treasury, a.vault, r.auditTopic].every((v) => typeof v === "string" && ID.test(v))) return null;
   if (typeof r.approverKey !== "string" || !/^0[23][0-9a-f]{64}$/.test(r.approverKey)) return null;
+  if (r.approverAccount !== undefined && !(typeof r.approverAccount === "string" && ID.test(r.approverAccount))) return null;
   return r;
 }
 
