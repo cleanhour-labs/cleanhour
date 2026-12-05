@@ -1,0 +1,188 @@
+"use client";
+// The signed-in wallet: one button that opens a small menu with the address, its Hedera account and balances on
+// the network the visitor chose (read from the public mirror node), and Copy, HashScan and Sign out.
+// HashPack (or any outside wallet) first, else the person's Privy wallet. Nothing is signed here.
+import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePrivy } from "@privy-io/react-auth";
+import { Check, ChevronsUpDown, Copy, ExternalLink, LogOut } from "lucide-react";
+import { usePrivyOn } from "@/components/privy-root";
+
+const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+
+interface Bal {
+  account: string | null;
+  hbar: number;
+  usd: number | null;
+}
+
+interface Props {
+  mirror: string;
+  explorer: string;
+  netLabel: string;
+  usdToken: string | null;
+  usdLabel: string;
+  /** "side": a full-width card in the sidebar that opens upwards. "bar": a round button in the phone header. */
+  place: "side" | "bar";
+}
+
+function useBalance(addr: string | undefined, mirror: string, usdToken: string | null) {
+  const [bal, setBal] = useState<Bal | "none" | null>(null);
+  useEffect(() => {
+    if (!addr || !/^0x[0-9a-f]{40}$/.test(addr)) return;
+    let stop = false;
+    const load = async () => {
+      try {
+        const r = await fetch(`${mirror}/api/v1/accounts/${addr}`, { signal: AbortSignal.timeout(8000) });
+        if (r.status === 404) return !stop && setBal("none");
+        const a = (await r.json()) as { account?: string; balance?: { balance?: number; tokens?: { token_id: string; balance: number }[] } };
+        let usd: number | null = null;
+        if (usdToken && a.account) {
+          const t = a.balance?.tokens?.find((x) => x.token_id === usdToken);
+          usd = t ? t.balance / 1e6 : 0;
+        }
+        if (!stop) setBal({ account: a.account ?? null, hbar: (a.balance?.balance ?? 0) / 1e8, usd });
+      } catch {
+        /* keep the last value */
+      }
+    };
+    setBal(null);
+    void load();
+    const t = setInterval(load, 60_000);
+    return () => {
+      stop = true;
+      clearInterval(t);
+    };
+  }, [addr, mirror, usdToken]);
+  return bal;
+}
+
+function Avatar({ size }: { size: number }) {
+  return <span aria-hidden="true" className="shrink-0 rounded-full bg-[linear-gradient(135deg,var(--leaf),var(--green))]" style={{ width: size, height: size }} />;
+}
+
+function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, place }: Props) {
+  const { ready, authenticated, user } = usePrivy();
+  const wallets = (user?.linkedAccounts ?? []).filter((a) => a.type === "wallet" && "chainType" in a && a.chainType === "ethereum") as { address: string; walletClientType?: string }[];
+  const w = wallets.find((a) => a.walletClientType !== "privy") ?? wallets.find((a) => a.walletClientType === "privy");
+  const addr = w?.address?.toLowerCase();
+  const bal = useBalance(addr, mirror, usdToken);
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("pointerdown", away);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+
+  if (!ready || !authenticated || !w) return null;
+  const how = w.walletClientType && w.walletClientType !== "privy" ? `${w.walletClientType} wallet` : "Privy wallet";
+  const status = bal === null ? "Reading balance" : bal === "none" ? `No ${netLabel} account yet` : (bal.account ?? "");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(w.address);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {}
+  };
+
+  const side = place === "side";
+  return (
+    <div ref={root} className={`relative ${side ? "w-full" : ""}`}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label={side ? undefined : `Account ${short(w.address)}`}
+        onClick={() => setOpen((o) => !o)}
+        className={
+          side
+            ? "flex w-full items-center gap-2.5 rounded-[12px] border line bg-surface px-2.5 py-2 text-left transition-colors hover:border-ink/15"
+            : "grid size-9 place-items-center rounded-full border line bg-surface"
+        }
+      >
+        <Avatar size={side ? 30 : 24} />
+        {side ? (
+          <>
+            <span className="grid min-w-0 flex-1 leading-tight">
+              <span className="num truncate text-[12px] text-ink">{short(w.address)}</span>
+              <span className="truncate text-[12px] text-muted">{status}</span>
+            </span>
+            <ChevronsUpDown size={14} strokeWidth={1.6} className="shrink-0 text-muted" aria-hidden="true" />
+          </>
+        ) : null}
+      </button>
+
+      {open ? (
+        <div
+          role="menu"
+          className={`absolute z-50 w-[288px] overflow-hidden rounded-[16px] border line bg-surface shadow-[0_12px_32px_-8px_rgb(21_22_26/0.18)] ${
+            side ? "bottom-full left-0 mb-2" : "top-full right-0 mt-2"
+          }`}
+        >
+          <div className="flex items-center gap-2.5 border-b line px-4 py-3.5">
+            <Avatar size={32} />
+            <span className="grid min-w-0 leading-tight">
+              <span className="num truncate text-[13px] text-ink" title={w.address}>
+                {short(w.address)}
+              </span>
+              <span className="text-[12px] text-muted">{how}</span>
+            </span>
+          </div>
+          <div className="grid gap-1 border-b line px-4 py-3.5">
+            <span className="text-[12px] text-muted">Hedera {netLabel.toLowerCase()}</span>
+            {bal === null ? (
+              <span className="text-[14px] text-ink-2">Reading balance</span>
+            ) : bal === "none" ? (
+              <>
+                <span className="text-[14px] font-medium">No account for this wallet yet</span>
+                <span className="text-[12px] leading-5 text-ink-2">Send HBAR to the address to create one.</span>
+              </>
+            ) : (
+              <>
+                <span className="num text-[14px] font-medium">{bal.account}</span>
+                <span className="num text-[12px] text-ink-2">
+                  {bal.hbar.toFixed(2)} HBAR{bal.usd !== null ? ` · ${bal.usd.toFixed(2)} ${usdLabel}` : ""}
+                </span>
+              </>
+            )}
+          </div>
+          <div className="grid p-1.5">
+            <button type="button" role="menuitem" onClick={copy} className="flex items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-[14px] text-ink-2 hover:bg-sunk hover:text-ink">
+              {copied ? <Check size={15} strokeWidth={1.6} aria-hidden="true" /> : <Copy size={15} strokeWidth={1.6} aria-hidden="true" />}
+              {copied ? "Copied" : "Copy address"}
+            </button>
+            {bal && bal !== "none" && bal.account ? (
+              <a
+                role="menuitem"
+                href={`${explorer}/account/${bal.account}`}
+                target="_blank"
+                rel="noreferrer"
+                className="flex items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-[14px] text-ink-2 hover:bg-sunk hover:text-ink"
+              >
+                <ExternalLink size={15} strokeWidth={1.6} aria-hidden="true" />
+                Open on HashScan
+              </a>
+            ) : null}
+            <Link role="menuitem" href="/login?signout=1" className="flex items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-[14px] text-ink hover:bg-sunk">
+              <LogOut size={15} strokeWidth={1.6} aria-hidden="true" />
+              Sign out
+            </Link>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function AccountMenu(props: Props) {
+  return usePrivyOn() ? <AccountMenuInner {...props} /> : null;
+}

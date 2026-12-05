@@ -4,43 +4,69 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Grid3x3, LayoutGrid, ListChecks, ScrollText, SlidersHorizontal } from "lucide-react";
 
-export const AREAS = [
-  { href: "/app", label: "Overview" },
-  { href: "/buyer", label: "Buyer" },
-  { href: "/seller", label: "Seller" },
-  { href: "/hours", label: "Hours" },
-  { href: "/plants", label: "Plants" },
-  { href: "/decisions", label: "Decisions" },
-  { href: "/certificates", label: "Certificates" },
-  { href: "/controls", label: "Controls" },
-  { href: "/audit", label: "Audit" },
+/** The areas, grouped by what each is for. Overview stands alone at the top. */
+export const GROUPS = [
+  { label: null, areas: [{ href: "/app", label: "Overview" }] },
+  {
+    label: "Energy",
+    areas: [
+      { href: "/hours", label: "Hours" },
+      { href: "/plants", label: "Plants" },
+      { href: "/certificates", label: "Certificates" },
+    ],
+  },
+  {
+    label: "Agents",
+    areas: [
+      { href: "/buyer", label: "Buyer" },
+      { href: "/seller", label: "Seller" },
+    ],
+  },
+  {
+    label: "Oversight",
+    areas: [
+      { href: "/decisions", label: "Decisions" },
+      { href: "/controls", label: "Controls" },
+      { href: "/audit", label: "Audit" },
+    ],
+  },
 ] as const;
 
 const isActive = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
 
-export function Tabs({ waiting }: { waiting: number }) {
+/** Desktop: the areas as a grouped list in the sidebar. */
+export function SideNav({ waiting }: { waiting: number }) {
   const path = usePathname();
   return (
-    <nav aria-label="Areas" className="hidden lg:block">
-      <ul className="flex items-center gap-1">
-        {AREAS.map((a) => {
-          const on = isActive(path, a.href);
-          return (
-            <li key={a.href}>
-              <Link
-                href={a.href}
-                aria-current={on ? "page" : undefined}
-                className={`flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[14px] transition-[background-color,color,box-shadow] ${on ? "nav-on font-medium" : "text-ink-2 hover:bg-sunk hover:text-ink"}`}
-              >
-                {a.label}
-                {a.href === "/controls" && waiting > 0 ? (
-                  <span className={`num grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[11px] ${on ? "bg-white/25 text-white" : "bg-coral text-white"}`}>{waiting}</span>
-                ) : null}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+    <nav aria-label="Areas" className="grid gap-4">
+      {GROUPS.map((g) => (
+        <div key={g.label ?? "top"} className="grid gap-0.5">
+          {g.label ? <span className="px-2.5 pb-1 text-[12px] text-muted">{g.label}</span> : null}
+          <ul className="grid gap-0.5">
+            {g.areas.map((a) => {
+              const on = isActive(path, a.href);
+              return (
+                <li key={a.href}>
+                  <Link
+                    href={a.href}
+                    aria-current={on ? "page" : undefined}
+                    className={`flex h-9 items-center gap-2 rounded-[8px] border px-2.5 text-[14px] transition-[background-color,color,border-color] ${
+                      on ? "border-ink/[0.08] bg-surface font-medium text-ink" : "border-transparent text-ink-2 hover:bg-ink/[0.04] hover:text-ink"
+                    }`}
+                  >
+                    <span className="flex-1">{a.label}</span>
+                    {a.href === "/controls" && waiting > 0 ? (
+                      <span className="num grid h-[18px] min-w-[18px] place-items-center rounded-full bg-coral px-1 text-[11px] text-white" aria-label={`${waiting} waiting`}>
+                        {waiting}
+                      </span>
+                    ) : null}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </nav>
   );
 }
