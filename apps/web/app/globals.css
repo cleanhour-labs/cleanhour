@@ -411,6 +411,131 @@
     color: #06130c;
   }
 
+  /* List filters: a segmented choice, dropdowns and switches on one line. */
+  .filter-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    transition: opacity 150ms;
+  }
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 12px;
+    background: var(--sunk);
+    border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  .seg button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 12px;
+    border-radius: 9px;
+    font-size: 13px;
+    color: var(--ink-2);
+    transition: background-color 160ms, color 160ms, box-shadow 160ms;
+  }
+  .seg button:hover:not(.seg-on) {
+    color: var(--ink);
+  }
+  .seg .seg-on {
+    background: var(--surface);
+    color: var(--ink);
+    font-weight: 500;
+    box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 14%, transparent), 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  .seg-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 999px;
+  }
+  .seg-dot-green {
+    background: var(--green);
+  }
+  .seg-dot-coral {
+    background: var(--coral);
+  }
+  .seg-dot-muted {
+    background: color-mix(in srgb, var(--ink) 30%, transparent);
+  }
+  .seg-count {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .pick {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    height: 38px;
+    border-radius: 12px;
+    background: var(--sunk);
+    border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+    color: var(--ink-2);
+  }
+  .pick select {
+    appearance: none;
+    height: 100%;
+    padding: 0 32px 0 12px;
+    background: transparent;
+    font-size: 13px;
+    color: inherit;
+    cursor: pointer;
+  }
+  .pick svg {
+    position: absolute;
+    right: 10px;
+    pointer-events: none;
+  }
+  .pick-on {
+    color: var(--ink);
+    background: var(--surface);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--green) 45%, transparent);
+  }
+  .switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 38px;
+    padding: 0 12px 0 8px;
+    border-radius: 12px;
+    font-size: 13px;
+    color: var(--ink-2);
+    background: var(--sunk);
+    border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  .switch-knob {
+    position: relative;
+    width: 26px;
+    height: 16px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--ink) 18%, transparent);
+    transition: background-color 160ms;
+  }
+  .switch-knob::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 999px;
+    background: var(--surface);
+    transition: transform 160ms;
+  }
+  .switch-on {
+    color: var(--ink);
+  }
+  .switch-on .switch-knob {
+    background: var(--green);
+  }
+  .switch-on .switch-knob::after {
+    transform: translateX(10px);
+  }
+
   /* The mark keeps its ink square visible on the night page. */
   .dark .mark {
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);

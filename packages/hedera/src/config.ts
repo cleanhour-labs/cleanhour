@@ -207,7 +207,7 @@ export const hts = { maxMintPerTx: 10, maxNftTransfersPerTx: 10 };
 export const market = {
   scarceShare: 0.5, // an hour below 50 % of the plant's best hour so far that day is scarce
   scarceMultiplier: 1.25,
-  offerTtlHours: 24,
+  offerTtlHours: 2, // a certificate only counts for its own hour: buyers decide each hour minutes after it ends, so an offer lives 2 h
   saleValidSeconds: 120, // posted sale bytes expire 120 s after their valid start
   bidWindowSeconds: 30, // a spot certificate goes to the highest bid within 30 s of its first bid
   defaultBidPremiumPct: 10, // a signed-up buyer bids up to 10 % over the asking price unless its rules say otherwise
