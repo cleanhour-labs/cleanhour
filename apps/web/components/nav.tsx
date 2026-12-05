@@ -8,6 +8,7 @@ import { ChevronDown, LayoutGrid, Leaf, ScrollText, ShoppingBasket, SlidersHoriz
 /** The main areas, always visible. */
 export const AREAS = [
   { href: "/app", label: "Overview" },
+  { href: "/hours", label: "Hours" },
   { href: "/market", label: "Market" },
   { href: "/buyer", label: "Buyers" },
   { href: "/seller", label: "Sellers" },
@@ -16,7 +17,6 @@ export const AREAS = [
 
 /** Detail and operator views, one click away under "More". */
 export const MORE = [
-  { href: "/hours", label: "Hours", note: "the week, hour by hour" },
   { href: "/plants", label: "Plants", note: "every plant's readings" },
   { href: "/decisions", label: "Decisions", note: "why each hour was bought or not" },
   { href: "/controls", label: "Controls", note: "budget, caps, signatures" },

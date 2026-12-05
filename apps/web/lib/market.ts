@@ -45,6 +45,8 @@ export interface MarketView {
   trades: MarketTrade[];
   contests: number;
   bids: number;
+  offers: MarketOffer[]; // every offer seen
+  allBids: MarketBid[]; // every bid, with its outcome
 }
 
 type Allowed = { sellers: Set<string>; buyers: Set<string> };
@@ -95,5 +97,13 @@ export function buildMarket(raw: RawMsg[], allowed: Allowed, now: Date): MarketV
       return { at: sale.get(b.bundle) ?? b.at, buyer: b.buyer, offers: os, kWh: os.reduce((t, o) => t + o.kWh, 0), askUSD: ask, paidUSD: b.bidUSD ?? ask, losers: bids.filter((x) => x.outcome === "lost" && overlaps(x, b)) };
     })
     .sort((a, b) => b.at.localeCompare(a.at));
-  return { open, trades, contests: trades.filter((t) => t.losers.length).length, bids: bids.length };
+  return { open, trades, contests: trades.filter((t) => t.losers.length).length, bids: bids.length, offers: [...offers.values()], allBids: bids };
+}
+
+/** One certificate's market story: its offer(s) and every bid that named it, oldest first. Pure. */
+export function certificateMarket(m: MarketView, serial: number) {
+  const offers = m.offers.filter((o) => o.serial === serial).sort((a, b) => a.at.localeCompare(b.at));
+  const ids = new Set(offers.map((o) => o.offerId));
+  const bids = m.allBids.filter((b) => b.offerIds.some((id) => ids.has(id))).sort((a, b) => a.at.localeCompare(b.at));
+  return { offers, bids, winner: bids.find((b) => b.outcome === "won") ?? null };
 }

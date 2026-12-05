@@ -4,7 +4,11 @@ import { getData, getNet } from "@/lib/data";
 import { STORAGE, isStorage, plantByName } from "@/lib/config";
 import { dayLong, hourRange, lagosClock, lagosOf } from "@/lib/time";
 import { kwh, price } from "@/lib/view";
-import { nftNow } from "@/lib/mirror";
+import type { Certificate, Rule } from "@/lib/types";
+import { nftCertificate, nftNow, topicSince } from "@/lib/mirror";
+import { fetchPlant } from "@/lib/plants";
+import { buildMarket, certificateMarket } from "@/lib/market";
+import { marketContext } from "@/lib/market-context";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { ButtonLink, EnsName, LedgerId, PageTitle, PlantTag, TextLink } from "@/components/ui";
@@ -17,18 +21,42 @@ export async function generateMetadata({ params }: { params: Promise<{ serial: s
 export default async function CertificatePage({ params }: { params: Promise<{ serial: string }> }) {
   const serial = Number((await params).serial);
   const data = await getData();
-  const c = data.certificates.find((x) => x.serial === serial);
-  if (!c) notFound();
+  // The dashboard's feed covers the fleet's plants; a plant someone added is read from the ledger itself.
+  const found: Certificate | null = data.certificates.find((x) => x.serial === serial) ?? (data.ids ? await nftCertificate(await getNet(), data.ids.collection, serial).catch(() => null) : null);
+  if (!found) notFound();
+  let c: Certificate = found;
   const plant = plantByName(c.plant);
   const stored = isStorage(c.plant);
   const l = lagosOf(c.hour);
   const live = data.ids !== null;
   // A battery certificate's sequence number points at the issuer's discharge event, not at a meter.
-  const meterTopic = stored ? data.ids?.audit.issuer : data.ids?.meter[c.plant];
+  const meterTopic = stored ? data.ids?.audit.issuer : (data.ids?.meter[c.plant] ?? (await fetchPlant(await getNet(), c.plant).catch(() => null))?.meterTopic);
   // The holder right now, from the ledger. A failed read falls back to what the agents' messages say.
   const now = data.ids ? await nftNow(await getNet(), data.ids.collection, c.serial).catch(() => null) : null;
   const acc = data.ids?.accounts;
   const ens = data.ids?.ens;
+  // Its market story: the offer and every bid that named it (any buyer, including people's agents).
+  const net = await getNet();
+  const ctx = data.ids ? await marketContext(net, data.ids).catch(() => null) : null;
+  const raw = data.ids ? await topicSince(net, data.ids.market, Math.floor(Date.parse(`${c.hour.slice(0, 13)}:00:00Z`) / 1000) - 3600, 30).catch(() => null) : null;
+  const story = raw && ctx ? certificateMarket(buildMarket(raw, { sellers: ctx.sellers, buyers: ctx.buyers }, new Date()), c.serial) : null;
+  const winner = story?.winner ?? null;
+  // The offer from the market topic when the dashboard's feed doesn't have it (plants people added).
+  if (!c.offer && story?.offers[0]) {
+    const o = story.offers[0];
+    c = { ...c, offer: { offerId: o.offerId, priceUSD: o.askUSD, rule: (o.rule === "scarce" || o.rule === "storage" ? o.rule : "normal") as Rule } };
+  }
+  const nameOf = (a: string) => ctx?.names.get(a) ?? a;
+  const buyerOf = (a: string) => {
+    const h = ctx?.buyerHref(a);
+    return h ? (
+      <Link href={h} className="underline decoration-ink/15 underline-offset-4 hover:decoration-ink/60">
+        {nameOf(a)}
+      </Link>
+    ) : (
+      <span>{nameOf(a)}</span>
+    );
+  };
   const status: React.ReactNode =
     now?.deleted || c.burnTx ? (
       "Retired"
@@ -38,6 +66,8 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
       "Held by the issuer"
     ) : now && acc && now.owner === acc.seller ? (
       "Held by the seller"
+    ) : now?.owner && ctx?.names.has(now.owner) ? (
+      <>Owned by {buyerOf(now.owner)}</>
     ) : now && acc && now.owner === acc.battery ? (
       <>Held by {ens?.battery ? <EnsName name={ens.battery} /> : "the battery"}</>
     ) : c.sale ? (
@@ -62,7 +92,7 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
       done: true,
       title: "Checked and minted",
       fact: `at ${lagosClock(c.readAt)}`,
-      ref: <LedgerId id={c.mintTx} kind="tx" live={live} />,
+      ref: c.mintTx ? <LedgerId id={c.mintTx} kind="tx" live={live} /> : <span className="num text-[12px] text-muted">collection {data.ids?.collection} #{c.serial}</span>,
     },
     {
       done: Boolean(c.offer),
@@ -70,12 +100,19 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
       fact: c.offer ? `${price(c.offer.priceUSD)} USD, ${c.offer.rule === "scarce" ? "scarce hour" : c.offer.rule === "storage" ? "stored energy" : "base price"}` : "not yet",
       ref: c.offer ? <span className="num text-[12px] text-muted">{c.offer.offerId}</span> : undefined,
     },
-    {
-      done: Boolean(c.sale),
-      title: c.sale?.viaSchedule ? "Bought, signed by a person" : "Bought",
-      fact: c.sale ? `${price(c.sale.priceUSD)} USD, certificate and payment in one transaction` : stored ? "held by the battery" : "held by the seller",
-      ref: c.sale ? <LedgerId id={c.sale.tx} kind="tx" live={live} /> : undefined,
-    },
+    c.sale || !winner
+      ? {
+          done: Boolean(c.sale),
+          title: c.sale?.viaSchedule ? "Bought, signed by a person" : "Bought",
+          fact: c.sale ? `${price(c.sale.priceUSD)} USD, certificate and payment in one transaction` : stored ? "held by the battery" : "held by the seller",
+          ref: c.sale ? <LedgerId id={c.sale.tx} kind="tx" live={live} /> : undefined,
+        }
+      : {
+          done: true,
+          title: `Bought by ${nameOf(winner.buyer)}`,
+          fact: `${winner.bidUSD !== null ? `${winner.bidUSD} USD` : "at the asking price"}, certificate and payment in one transaction`,
+          ref: <span className="num text-[12px] text-muted">bundle {winner.bundle}</span>,
+        },
     {
       done: Boolean(c.burnTx),
       title: "Retired",
@@ -165,6 +202,42 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
           </div>
         </section>
       </div>
+
+      <section className="panel mt-4 p-6 md:p-8" aria-label="Market">
+        <div className="mb-4 flex items-baseline justify-between gap-3">
+          <h2 className="panel-title">On the market</h2>
+          <TextLink href={`/market?plant=${c.plant}`}>Market</TextLink>
+        </div>
+        {!story ? (
+          <p className="text-[14px] text-muted">The market topic could not be read just now.</p>
+        ) : !story.offers.length ? (
+          <p className="text-[14px] text-muted">Not offered on the market (yet).</p>
+        ) : (
+          <>
+            {story.offers.map((o) => (
+              <p key={o.offerId} className="text-[14px]">
+                Offered by {nameOf(o.seller)} at <span className="fig">{o.askUSD} USD</span> ({o.usdPerMWh} USD/MWh{o.rule === "scarce" ? ", scarce hour" : ""}), <span className="text-muted">{lagosClock(o.at)}</span>
+              </p>
+            ))}
+            {story.bids.length ? (
+              <ul className="mt-4">
+                {story.bids.map((b) => (
+                  <li key={b.bundle} className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 border-t line py-2.5 text-[13px] first:border-t-0 md:grid-cols-[110px_1fr_120px_auto]">
+                    <span className="num text-[12px] text-muted">{lagosClock(b.at)}</span>
+                    <span>{buyerOf(b.buyer)} bid</span>
+                    <span className="num text-[12px] md:text-right">{b.bidUSD !== null ? `${b.bidUSD} USD` : "asking price"}</span>
+                    <span className={`text-[12px] md:text-right ${b.outcome === "won" ? "text-green" : b.outcome === "lost" ? "text-coral-text" : "text-muted"}`}>{b.outcome === "won" ? "won" : b.outcome === "lost" ? "lost" : "pending"}</span>
+                    {b.reason ? <span className="col-span-full text-[12px] text-muted md:col-start-2">{b.reason}</span> : null}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-[14px] text-muted">No bids yet.</p>
+            )}
+            <p className="mt-4 text-[12px] text-muted">From the market topic: the seller sells to the highest bid within 30 seconds of the first; on a tie the earlier bid wins.</p>
+          </>
+        )}
+      </section>
     </>
   );
 }
