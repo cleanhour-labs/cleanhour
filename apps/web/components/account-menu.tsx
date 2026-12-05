@@ -2,12 +2,14 @@
 // The signed-in wallet: one button that opens a small menu with the address, its Hedera account and balances on
 // the network the visitor chose (read from the public mirror node), and Copy, HashScan and Sign out.
 // HashPack (or any outside wallet) first, else the person's Privy wallet. Nothing is signed here.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePrivy } from "@privy-io/react-auth";
-import { Check, ChevronsUpDown, Copy, ExternalLink, LogIn, LogOut } from "lucide-react";
+import { Check, ChevronsUpDown, Copy, ExternalLink, LogIn, LogOut, Plus } from "lucide-react";
 import { usePrivyOn } from "@/components/privy-root";
 import { useSide } from "@/components/side-frame";
+import { FundSheet } from "@/components/fund-sheet";
+import type { Net } from "@/lib/network";
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
@@ -23,12 +25,15 @@ interface Props {
   netLabel: string;
   usdToken: string | null;
   usdLabel: string;
+  net: Net;
   /** "side": a full-width card in the sidebar that opens upwards. "bar": a round button in the phone header. */
   place: "side" | "bar";
 }
 
 function useBalance(addr: string | undefined, mirror: string, usdToken: string | null) {
   const [bal, setBal] = useState<Bal | "none" | null>(null);
+  const [nonce, setNonce] = useState(0);
+  const refresh = useCallback(() => setNonce((n) => n + 1), []);
   useEffect(() => {
     if (!addr || !/^0x[0-9a-f]{40}$/.test(addr)) return;
     let stop = false;
@@ -47,29 +52,31 @@ function useBalance(addr: string | undefined, mirror: string, usdToken: string |
         /* keep the last value */
       }
     };
-    setBal(null);
+    if (nonce === 0) setBal(null);
     void load();
     const t = setInterval(load, 60_000);
     return () => {
       stop = true;
       clearInterval(t);
     };
-  }, [addr, mirror, usdToken]);
-  return bal;
+  }, [addr, mirror, usdToken, nonce]);
+  return [bal, refresh] as const;
 }
 
 function Avatar({ size }: { size: number }) {
   return <span aria-hidden="true" className="shrink-0 rounded-full bg-[linear-gradient(135deg,var(--leaf),var(--green))]" style={{ width: size, height: size }} />;
 }
 
-function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, place }: Props) {
+function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, net, place }: Props) {
   const { ready, authenticated, user } = usePrivy();
   const wallets = (user?.linkedAccounts ?? []).filter((a) => a.type === "wallet" && "chainType" in a && a.chainType === "ethereum") as { address: string; walletClientType?: string }[];
   const w = wallets.find((a) => a.walletClientType !== "privy") ?? wallets.find((a) => a.walletClientType === "privy");
   const addr = w?.address?.toLowerCase();
-  const bal = useBalance(addr, mirror, usdToken);
+  const [bal, refresh] = useBalance(addr, mirror, usdToken);
   const [open, setOpen] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [fund, setFund] = useState(false);
+  const closeFund = useCallback(() => setFund(false), []);
+  const [copied, setCopied] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const { closed } = useSide();
   const rail = place === "side" && closed;
@@ -106,12 +113,16 @@ function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, plac
     );
   const how = w.walletClientType && w.walletClientType !== "privy" ? `${w.walletClientType} wallet` : "Privy wallet";
   const status = bal === null ? "Reading balance" : bal === "none" ? `No ${netLabel} account yet` : (bal.account ?? "");
-  const copy = async () => {
+  const copy = async (key: string, text: string) => {
     try {
-      await navigator.clipboard.writeText(w.address);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      await navigator.clipboard.writeText(text);
+      setCopied(key);
+      setTimeout(() => setCopied(null), 1500);
     } catch {}
+  };
+  const addHbar = () => {
+    setOpen(false);
+    setFund(true);
   };
 
   const side = place === "side" && !rail;
@@ -165,21 +176,45 @@ function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, plac
             ) : bal === "none" ? (
               <>
                 <span className="text-[14px] font-medium">No account for this wallet yet</span>
-                <span className="text-[12px] leading-5 text-ink-2">Send HBAR to the address to create one.</span>
+                <span className="text-[12px] leading-5 text-ink-2">Add HBAR to create one.</span>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={addHbar}
+                  className="mt-1.5 inline-flex h-9 w-full items-center justify-center rounded-[10px] bg-ink text-[14px] font-medium text-paper transition-colors hover:bg-night"
+                >
+                  Add HBAR
+                </button>
               </>
             ) : (
               <>
-                <span className="num text-[14px] font-medium">{bal.account}</span>
+                <span className="flex items-center justify-between gap-2">
+                  <span className="num text-[14px] font-medium">{bal.account}</span>
+                  {bal.account ? (
+                    <button type="button" onClick={() => copy("acct", bal.account!)} className="text-[12px] font-medium text-ink underline underline-offset-2">
+                      {copied === "acct" ? "Copied" : "Copy"}
+                    </button>
+                  ) : null}
+                </span>
                 <span className="num text-[12px] text-ink-2">
                   {bal.hbar.toFixed(2)} HBAR{bal.usd !== null ? ` · ${bal.usd.toFixed(2)} ${usdLabel}` : ""}
                 </span>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={addHbar}
+                  className="mt-1.5 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-[10px] border line bg-surface text-[14px] font-medium text-ink transition-colors hover:border-ink/20"
+                >
+                  <Plus size={15} strokeWidth={1.6} aria-hidden="true" />
+                  Add HBAR
+                </button>
               </>
             )}
           </div>
           <div className="grid p-1.5">
-            <button type="button" role="menuitem" onClick={copy} className="flex items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-[14px] text-ink-2 hover:bg-sunk hover:text-ink">
-              {copied ? <Check size={15} strokeWidth={1.6} aria-hidden="true" /> : <Copy size={15} strokeWidth={1.6} aria-hidden="true" />}
-              {copied ? "Copied" : "Copy address"}
+            <button type="button" role="menuitem" onClick={() => copy("addr", w.address)} className="flex items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-[14px] text-ink-2 hover:bg-sunk hover:text-ink">
+              {copied === "addr" ? <Check size={15} strokeWidth={1.6} aria-hidden="true" /> : <Copy size={15} strokeWidth={1.6} aria-hidden="true" />}
+              {copied === "addr" ? "Copied" : "Copy address"}
             </button>
             {bal && bal !== "none" && bal.account ? (
               <a
@@ -200,6 +235,7 @@ function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, plac
           </div>
         </div>
       ) : null}
+      {fund ? <FundSheet address={w.address} net={net} mirror={mirror} onClose={closeFund} onArrived={refresh} /> : null}
     </div>
   );
 }

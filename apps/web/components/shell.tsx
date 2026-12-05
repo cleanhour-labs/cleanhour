@@ -36,6 +36,7 @@ export async function Shell({ children }: { children: React.ReactNode }) {
   const account = {
     mirror: NET_INFO[net].mirror,
     explorer: NET_INFO[net].explorer,
+    net,
     netLabel: NET_INFO[net].label,
     usdToken: data.ids?.usdToken ?? null,
     usdLabel: net === "mainnet" ? "USDC" : "test USD",
