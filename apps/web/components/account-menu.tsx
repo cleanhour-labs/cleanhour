@@ -5,8 +5,9 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePrivy } from "@privy-io/react-auth";
-import { Check, ChevronsUpDown, Copy, ExternalLink, LogOut } from "lucide-react";
+import { Check, ChevronsUpDown, Copy, ExternalLink, LogIn, LogOut } from "lucide-react";
 import { usePrivyOn } from "@/components/privy-root";
+import { useSide } from "@/components/side-frame";
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
@@ -70,6 +71,8 @@ function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, plac
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const root = useRef<HTMLDivElement>(null);
+  const { closed } = useSide();
+  const rail = place === "side" && closed;
 
   useEffect(() => {
     if (!open) return;
@@ -88,13 +91,17 @@ function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, plac
     return (
       <Link
         href="/login"
+        aria-label={rail ? "Sign in" : undefined}
+        title={rail ? "Sign in" : undefined}
         className={
-          place === "side"
+          rail
+            ? "grid size-9 place-items-center rounded-[10px] border line bg-surface text-[11px] text-ink"
+            : place === "side"
             ? "flex h-10 w-full items-center justify-center rounded-[10px] border line bg-surface text-[14px] text-ink transition-colors hover:border-ink/15"
             : "text-[13px] text-ink-2 transition-colors hover:text-ink"
         }
       >
-        Sign in
+        {rail ? <LogIn size={15} strokeWidth={1.6} aria-hidden="true" /> : "Sign in"}
       </Link>
     );
   const how = w.walletClientType && w.walletClientType !== "privy" ? `${w.walletClientType} wallet` : "Privy wallet";
@@ -107,14 +114,15 @@ function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, plac
     } catch {}
   };
 
-  const side = place === "side";
+  const side = place === "side" && !rail;
   return (
-    <div ref={root} className={`relative ${side ? "w-full" : ""}`}>
+    <div ref={root} className={`relative ${side ? "w-full" : rail ? "flex justify-center" : ""}`}>
       <button
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={side ? undefined : `Account ${short(w.address)}`}
+        title={rail ? short(w.address) : undefined}
         onClick={() => setOpen((o) => !o)}
         className={
           side
@@ -138,7 +146,7 @@ function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, plac
         <div
           role="menu"
           className={`absolute z-50 w-[288px] overflow-hidden rounded-[16px] border line bg-surface shadow-[0_12px_32px_-8px_rgb(21_22_26/0.18)] ${
-            side ? "bottom-full left-0 mb-2" : "top-full right-0 mt-2"
+            side ? "bottom-full left-0 mb-2" : rail ? "bottom-0 left-full ml-3" : "top-full right-0 mt-2"
           }`}
         >
           <div className="flex items-center gap-2.5 border-b line px-4 py-3.5">

@@ -2,64 +2,87 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutGrid, Leaf, ScrollText, ShoppingBasket, SlidersHorizontal, Sun } from "lucide-react";
+import {
+  BadgeCheck,
+  Gauge,
+  Grid3x3,
+  LayoutGrid,
+  Leaf,
+  ListChecks,
+  ScrollText,
+  ShoppingBasket,
+  SlidersHorizontal,
+  SolarPanel,
+  Sun,
+} from "lucide-react";
+import { useSide } from "./side-frame";
 
 /** The areas, grouped by what each is for. Overview stands alone at the top. */
 export const GROUPS = [
-  { label: null, areas: [{ href: "/app", label: "Overview" }] },
+  { label: null, areas: [{ href: "/app", label: "Overview", Icon: LayoutGrid }] },
   {
     label: "Energy",
     areas: [
-      { href: "/hours", label: "Hours" },
-      { href: "/market", label: "Market" },
-      { href: "/certificates", label: "Certificates" },
-      { href: "/plants", label: "Plants" },
-      { href: "/docs", label: "Connect a meter" },
+      { href: "/hours", label: "Hours", Icon: Grid3x3 },
+      { href: "/market", label: "Market", Icon: ShoppingBasket },
+      { href: "/certificates", label: "Certificates", Icon: BadgeCheck },
+      { href: "/plants", label: "Plants", Icon: SolarPanel },
+      { href: "/docs", label: "Connect a meter", Icon: Gauge },
     ],
   },
   {
     label: "Agents",
     areas: [
-      { href: "/buyer", label: "Buyers" },
-      { href: "/seller", label: "Sellers" },
+      { href: "/buyer", label: "Buyers", Icon: Leaf },
+      { href: "/seller", label: "Sellers", Icon: Sun },
     ],
   },
   {
     label: "Oversight",
     areas: [
-      { href: "/decisions", label: "Decisions" },
-      { href: "/controls", label: "Controls" },
-      { href: "/audit", label: "Audit" },
+      { href: "/decisions", label: "Decisions", Icon: ListChecks },
+      { href: "/controls", label: "Controls", Icon: SlidersHorizontal },
+      { href: "/audit", label: "Audit", Icon: ScrollText },
     ],
   },
 ] as const;
 
 const isActive = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
 
-/** Desktop: the areas as a grouped list in the sidebar. */
+/** Desktop: the areas as a grouped list in the sidebar. Folded, it keeps the icons and names them on hover. */
 export function SideNav({ waiting }: { waiting: number }) {
   const path = usePathname();
+  const { closed } = useSide();
   return (
-    <nav aria-label="Areas" className="grid gap-4">
-      {GROUPS.map((g) => (
+    <nav aria-label="Areas" className={`grid ${closed ? "gap-3" : "gap-4"}`}>
+      {GROUPS.map((g, i) => (
         <div key={g.label ?? "top"} className="grid gap-0.5">
-          {g.label ? <span className="px-2.5 pb-1 text-[12px] text-muted">{g.label}</span> : null}
+          {g.label && !closed ? <span className="px-2.5 pb-1 text-[12px] text-muted">{g.label}</span> : null}
+          {closed && i > 0 ? <span aria-hidden="true" className="mx-2 mb-2 h-px bg-ink/[0.08]" /> : null}
           <ul className="grid gap-0.5">
-            {g.areas.map((a) => {
-              const on = isActive(path, a.href);
+            {g.areas.map(({ href, label, Icon }) => {
+              const on = isActive(path, href);
+              const count = href === "/controls" && waiting > 0 ? waiting : 0;
               return (
-                <li key={a.href}>
+                <li key={href}>
                   <Link
-                    href={a.href}
+                    href={href}
                     aria-current={on ? "page" : undefined}
-                    className={`flex h-9 items-center gap-2 rounded-[8px] border px-2.5 text-[14px] transition-[background-color,color,border-color] ${
+                    title={closed ? label : undefined}
+                    className={`relative flex h-9 items-center rounded-[8px] border text-[14px] transition-[background-color,color,border-color] ${closed ? "justify-center" : "gap-2.5 px-2.5"} ${
                       on ? "border-ink/[0.08] bg-surface font-medium text-ink" : "border-transparent text-ink-2 hover:bg-ink/[0.04] hover:text-ink"
                     }`}
                   >
-                    <span className="flex-1">{a.label}</span>
-                    {a.href === "/controls" && waiting > 0 ? (
-                      <span className="num grid h-[18px] min-w-[18px] place-items-center rounded-full bg-coral px-1 text-[11px] text-white" aria-label={`${waiting} waiting`}>
-                        {waiting}
+                    <Icon size={16} strokeWidth={1.6} aria-hidden="true" className={`shrink-0 ${on ? "text-ink" : "text-muted"}`} />
+                    <span className={closed ? "sr-only" : "flex-1 truncate"}>{label}</span>
+                    {count ? (
+                      <span
+                        className={`num grid place-items-center rounded-full bg-coral text-white ${
+                          closed ? "absolute top-0.5 right-0.5 h-4 min-w-4 px-1 text-[10px]" : "h-[18px] min-w-[18px] px-1 text-[11px]"
+                        }`}
+                        aria-label={`${count} waiting`}
+                      >
+                        {count}
                       </span>
                     ) : null}
                   </Link>
