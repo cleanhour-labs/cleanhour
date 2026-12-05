@@ -8,13 +8,15 @@ import { topicSince } from "@/lib/mirror";
 import { plantSummaries } from "@/lib/plant-summaries";
 import { NET_INFO } from "@/lib/network";
 import { dayShort, hh, lagosOf } from "@/lib/time";
-import { Filters, LedgerId, PageTitle, Panel } from "@/components/ui";
+import { Suspense } from "react";
+import { LedgerId, PageTitle, Panel } from "@/components/ui";
+import { FilterBar } from "@/components/market-filters";
 import { Tile } from "@/components/agent-parts";
 import { PlantCell } from "@/components/plant-cell";
 
 export const metadata: Metadata = { title: "Market" };
 
-type Q = { plant?: string; data?: string; when?: string; buyer?: string; contested?: string };
+type Q = { plant?: string; data?: string; past?: string; buyer?: string; contested?: string };
 
 const at = (iso: string) => {
   const l = lagosOf(`${iso.slice(0, 13)}Z`);
@@ -53,18 +55,17 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
   const m = raw ? buildMarket(raw, { sellers: ctx.sellers, buyers: ctx.buyers }, now) : null;
   const explorer = NET_INFO[net].explorer;
   const label = (plant: string) => summaries.get(plant)?.label ?? "";
-  const todayDate = lagosOf(`${now.toISOString().slice(0, 13)}Z`).date;
 
-  // Filters (links, so a filtered view can be shared).
-  const href = (over: Partial<Q>) => {
-    const p = new URLSearchParams();
-    for (const [k, v] of Object.entries({ ...q, ...over })) if (v) p.set(k, v);
-    const s = p.toString();
-    return s ? `/market?${s}` : "/market";
-  };
-  const keep = (o: MarketOffer) => (!q.plant || o.plant === q.plant) && (!q.data || trustOf(label(o.plant)) === q.data) && (q.when !== "today" || lagosOf(o.hour).date === todayDate);
-  const open = (m?.open ?? []).filter(keep);
-  const plantsOnOffer = [...new Set((m?.open ?? []).map((o) => o.plant))].sort();
+  // Hourly matching: a certificate only counts for its own hour, and buyers decide each hour minutes after it ends.
+  // So "buyable now" is the last two hours; older unsold offers are shown only on request.
+  const cut = `${new Date(now.getTime() - 2 * 3_600_000).toISOString().slice(0, 13)}Z`;
+  const live = (m?.open ?? []).filter((o) => o.hour >= cut);
+  const past = (m?.open ?? []).filter((o) => o.hour < cut);
+  const keep = (o: MarketOffer) => (!q.plant || o.plant === q.plant) && (!q.data || trustOf(label(o.plant)) === q.data);
+  const open = (q.past ? [...live, ...past] : live).filter(keep);
+  const pool = q.past ? m?.open ?? [] : live;
+  const plantsOnOffer = [...new Set(pool.map((o) => o.plant))].sort();
+  const byData = (d: string) => pool.filter((o) => trustOf(label(o.plant)) === d).length;
   const buyerNames = [...new Set((m?.trades ?? []).map((t) => ctx.names.get(t.buyer) ?? t.buyer))].sort();
   const trades = (m?.trades ?? []).filter((t) => (!q.contested || t.losers.length > 0) && (!q.buyer || (ctx.names.get(t.buyer) ?? t.buyer) === q.buyer) && (!q.plant || t.offers.some((o) => o.plant === q.plant)));
 
@@ -139,18 +140,31 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <Tile icon={<Store size={15} strokeWidth={1.6} />} k="Open offers" v={String(m.open.length)} sub={`${kwhs(m.open.reduce((t, o) => t + o.kWh, 0))} kWh of certified hours on sale`} />
+            <Tile icon={<Store size={15} strokeWidth={1.6} />} k="Buyable now" v={String(live.length)} sub={`${kwhs(live.reduce((t, o) => t + o.kWh, 0))} kWh from the last two hours`} />
             <Tile icon={<ArrowRightLeft size={15} strokeWidth={1.6} />} k="Trades, 24 h" v={String(day.length)} sub={`${usd(day.reduce((t, x) => t + x.paidUSD, 0))} USD paid`} tone="good" />
             <Tile icon={<Gavel size={15} strokeWidth={1.6} />} k="Contested sales" v={String(m.contests)} sub="certificates two or more buyers bid for" tone={m.contests ? "warn" : undefined} />
             <Tile icon={<ShoppingBasket size={15} strokeWidth={1.6} />} k="Bids placed" v={String(m.bids)} sub="in the last 36 hours" />
           </div>
 
-          <Panel className="mt-4" title="Open offers" action={<span className="num text-[12px] text-muted">{open.length === m.open.length ? m.open.length : `${open.length} of ${m.open.length}`}</span>}>
-            <div className="flex flex-wrap gap-x-6">
-              <Filters label="Meter data" items={[{ href: href({ data: undefined }), label: "Any data", on: !q.data }, { href: href({ data: "vendor" }), label: "Vendor-verified", on: q.data === "vendor" }, { href: href({ data: "self" }), label: "Self-reported", on: q.data === "self" }, { href: href({ data: "simulated" }), label: "Simulated", on: q.data === "simulated" }]} />
-              <Filters label="When" items={[{ href: href({ when: undefined }), label: "Last 36 h", on: !q.when }, { href: href({ when: "today" }), label: "Today", on: q.when === "today" }]} />
-            </div>
-            <Filters label="Plant" items={[{ href: href({ plant: undefined }), label: "All plants", on: !q.plant }, ...plantsOnOffer.map((p) => ({ href: href({ plant: p }), label: p, on: q.plant === p, count: (m.open ?? []).filter((o) => o.plant === p).length }))]} />
+          <Panel className="mt-4" title={q.past ? "Open offers, including past hours" : "Buyable now"} action={<span className="num text-[12px] text-muted">{open.length} offers</span>}>
+            <p className="-mt-2 mb-4 text-[13px] text-muted">
+              Certified hours on sale. A certificate only counts for its own hour, so buyer agents buy each hour a few minutes after it ends; offers expire 2 hours later. {past.length ? `${past.length} unsold offers from earlier hours are hidden.` : ""}
+            </p>
+            <Suspense>
+              <FilterBar
+                segment={{
+                  param: "data",
+                  options: [
+                    { value: "", label: "All", count: pool.length },
+                    { value: "vendor", label: "Vendor-verified", dot: "green", count: byData("vendor") },
+                    { value: "self", label: "Self-reported", dot: "coral", count: byData("self") },
+                    { value: "simulated", label: "Simulated", dot: "muted", count: byData("simulated") },
+                  ],
+                }}
+                selects={[{ param: "plant", label: "All plants", options: plantsOnOffer.map((p) => ({ value: p, label: p, count: pool.filter((o) => o.plant === p).length })) }]}
+                switches={[{ param: "past", label: `Include unsold past hours (${past.length})`, value: "1" }]}
+              />
+            </Suspense>
             {rows.length ? (
               <>
                 <div className="hidden grid-cols-[96px_1.4fr_1.2fr_110px_150px_70px] gap-x-4 px-1 pb-2 text-[11px] text-muted md:grid">
@@ -184,10 +198,12 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
           </Panel>
 
           <Panel className="mt-4" title="Recent trades" action={<span className="num text-[12px] text-muted">{trades.length}</span>}>
-            <div className="flex flex-wrap gap-x-6">
-              <Filters label="Contested" items={[{ href: href({ contested: undefined }), label: "All trades", on: !q.contested }, { href: href({ contested: "1" }), label: "Contested only", on: !!q.contested, count: m.contests }]} />
-              <Filters label="Buyer" items={[{ href: href({ buyer: undefined }), label: "Any buyer", on: !q.buyer }, ...buyerNames.map((b) => ({ href: href({ buyer: b }), label: b, on: q.buyer === b }))]} />
-            </div>
+            <Suspense>
+              <FilterBar
+                segment={{ param: "contested", options: [{ value: "", label: "All trades", count: m.trades.length }, { value: "1", label: "Contested", dot: "coral", count: m.contests }] }}
+                selects={[{ param: "buyer", label: "Any buyer", options: buyerNames.map((b) => ({ value: b, label: b })) }]}
+              />
+            </Suspense>
             {trades.length ? (
               <>
                 <ul>
