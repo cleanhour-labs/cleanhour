@@ -4,6 +4,7 @@
 import { BaseError, ContractFunctionRevertedError, createPublicClient, decodeFunctionResult, encodeFunctionData, http, namehash, parseAbi, toHex, type Hex } from "viem";
 import { sepolia } from "viem/chains";
 import { PLANTS, STORAGE } from "./config.ts";
+import type { Net } from "./network.ts";
 import type { EnsNames, Ids, PlantRecord } from "./types.ts";
 
 export const UNIVERSAL_RESOLVER = "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe";
@@ -13,7 +14,7 @@ const UR = parseAbi(["function resolve(bytes name, bytes data) view returns (byt
 const TEXT = parseAbi(["function text(bytes32 node, string key) view returns (string)"]);
 
 const ID = /^0\.0\.\d{1,12}$/;
-const ACCOUNT = /^hedera:testnet:(0\.0\.\d{1,12})$/;
+const ACCOUNT = /^hedera:(testnet|mainnet):(0\.0\.\d{1,12})$/;
 const NAME = /^[a-z0-9-]{1,40}(\.[a-z0-9-]{1,40})*\.eth$/;
 
 /** DNS wire format of an ENS name: each label as length + bytes, then a zero byte. */
@@ -48,7 +49,11 @@ export function sepoliaReader(rpc = process.env.SEPOLIA_RPC_URL || DEFAULT_RPC):
 }
 
 const idOf = (x: string) => (ID.test(x) ? x : undefined);
-const accountOf = (x: string) => ACCOUNT.exec(x)?.[1];
+/** The account id, only when the record names the network being read: a testnet id never shows as mainnet. */
+const accountOn = (net: Net) => (x: string) => {
+  const m = ACCOUNT.exec(x);
+  return m && m[1] === net ? m[2] : undefined;
+};
 
 function lastReading(x: string): PlantRecord["lastReading"] {
   try {
@@ -66,8 +71,9 @@ function lastReading(x: string): PlantRecord["lastReading"] {
  * and the battery's account from `battery.<root>` when it has one.
  * The seller's account is the one every plant name lists. Returns an error string when a required record is missing.
  */
-export async function idsFromEns(root: string, read: TextReader = sepoliaReader()): Promise<{ ids: Ids | null; error?: string }> {
+export async function idsFromEns(root: string, read: TextReader = sepoliaReader(), net: Net = "testnet"): Promise<{ ids: Ids | null; error?: string }> {
   if (!NAME.test(root)) return { ids: null, error: `bad ENS root ${root}` };
+  const accountOf = accountOn(net);
   const issuer = `issuer.${root}`;
   const buyer = `dc-lagos.${root}`;
   const battery = `${STORAGE.ens}.${root}`;
@@ -93,6 +99,9 @@ export async function idsFromEns(root: string, read: TextReader = sepoliaReader(
     buyerAccount: accountOf(bu["hedera-account"]),
     seller,
   };
+  const other = net === "mainnet" ? "testnet" : "mainnet";
+  if (!need.issuerAccount && ACCOUNT.exec(is["hedera-account"])?.[1] === other)
+    return { ids: null, error: `${issuer} still lists a Hedera ${other} account: the ${net} records are not published on ${root} yet` };
   const missing = Object.entries(need).filter(([, v]) => !v).map(([k]) => k);
   if (missing.length) return { ids: null, error: `ENS ${root} is missing ${missing.join(", ")}` };
 

@@ -54,7 +54,7 @@ CLEANHOUR_STATE_FILE=../../state/testnet.json
 CLEANHOUR_TESTNET_STATE={"accounts":{...},"usdToken":"0.0.x","collection":"0.0.x","topics":{...}}
 ```
 
-`CLEANHOUR_ENS` sets another ENS root (`off` turns ENS off), `SEPOLIA_RPC_URL` sets the Sepolia RPC (a public node by default), and `CLEANHOUR_SOURCE=sample` forces sample data.
+The header has a **Testnet / Mainnet** switch (remembered in a cookie): the same screens read `*.test.cleanhour.eth` and the testnet mirror, or `*.cleanhour.eth`, the mainnet mirror and HashScan mainnet. `CLEANHOUR_ENS` sets another testnet ENS root (`off` turns ENS off), `CLEANHOUR_MAINNET_ENS` / `CLEANHOUR_MAINNET_MIRROR` override the mainnet root and mirror, `SEPOLIA_RPC_URL` sets the Sepolia RPC (a public node by default), and `CLEANHOUR_SOURCE=sample` forces sample data.
 
 The landing page (`/`) is public. The app pages need sign-in with Privy (email, Google or a wallet; a wallet is made for people who have none). The server checks Privy's access token against Privy's public keys, so no Privy secret is stored. Set the public app id where the app runs:
 

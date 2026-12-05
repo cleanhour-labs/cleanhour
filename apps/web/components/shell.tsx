@@ -4,6 +4,7 @@ import { privyAppId } from "@/lib/auth";
 import { SIMULATED_NOTE } from "@/lib/config";
 import { Mark } from "./mark";
 import { Dock, Tabs } from "./nav";
+import { NetToggle } from "./net-toggle";
 import { SourcePill } from "./source-pill";
 import { ThemeToggle } from "./theme-toggle";
 import { EnsName } from "./ui";
@@ -23,8 +24,11 @@ export async function Shell({ children }: { children: React.ReactNode }) {
               <span className="text-[16px] font-medium">Cleanhour</span>
             </Link>
             <Tabs waiting={waiting} />
-            <span className="ml-auto flex items-center gap-5">
-              <SourcePill source={data.source} />
+            <span className="ml-auto flex items-center gap-3 md:gap-5">
+              <span className="hidden md:contents">
+                <SourcePill source={data.source} />
+              </span>
+              <NetToggle net={data.network ?? "testnet"} />
               <ThemeToggle />
               {signIn ? (
                 <Link href="/login?signout=1" className="text-[13px] text-ink-2 transition-colors hover:text-ink">
@@ -40,11 +44,12 @@ export async function Shell({ children }: { children: React.ReactNode }) {
               "Sample data from invented weather. "
             ) : data.ids?.ens ? (
               <>
-                Read from Hedera testnet, ids from <EnsName name={data.ids.ens.root} />.{" "}
+                Read from Hedera {data.source}, ids from <EnsName name={data.ids.ens.root} />.{" "}
               </>
             ) : (
-              "Read from Hedera testnet. "
+              `Read from Hedera ${data.source}. `
             )}
+            {data.source === "mainnet" ? "Mainnet moves real USDC in small, capped amounts. " : null}
             {SIMULATED_NOTE}
           </footer>
         </div>

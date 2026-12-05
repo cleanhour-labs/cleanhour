@@ -297,6 +297,9 @@ export function buildLive(input: LiveInput): DataSet {
   const earliest = addDays(today, -(WINDOW_DAYS - 1));
   const first = activity.length ? activity.reduce((a, b) => (a < b ? a : b)) : today;
   const start = first > earliest ? first : earliest;
+  // Before the agents' first reading or decision nothing was supposed to run: those hours are blank, not dirty.
+  const hourMarks = [...readings.map((r) => r.hour), ...books.filter((e) => HOUR_ACTIONS.has(String(e.data.action))).map((e) => e.data.hour)].filter(isHour);
+  const firstHour = hourMarks.length ? hourMarks.reduce((a, b) => (a < b ? a : b)) : null;
 
   function stepFor(hourId: string): Event | undefined {
     return books.filter((e) => e.data.hour === hourId && HOUR_ACTIONS.has(String(e.data.action))).at(-1);
@@ -425,7 +428,7 @@ export function buildLive(input: LiveInput): DataSet {
       const d = decide(hid, step, latest);
       let decision: Decision;
       if (d) decision = d;
-      else if (!ended) decision = { kind: "none" };
+      else if (!ended || !firstHour || hid < firstHour) decision = { kind: "none" };
       else decision = { kind: "dirty", why: "the buyer agent did not run for this hour" };
       const state: Hour["state"] =
         decision.kind === "buy"

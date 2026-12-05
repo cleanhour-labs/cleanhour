@@ -4,7 +4,7 @@
 /** How an offer was priced: base rate, scarce hour, or stored energy (the battery). */
 export type Rule = "scarce" | "normal" | "storage";
 
-export type Source = "sample" | "testnet";
+export type Source = "sample" | "testnet" | "mainnet";
 
 /** "real" = certificate from roof-lagos, "bought" = certificate from a simulated plant. */
 export type HourState = "real" | "bought" | "waiting" | "dirty" | "future";
@@ -149,6 +149,8 @@ export interface DataSet {
   audit: AuditEntry[];
   certificates: Certificate[];
   ids: Ids | null; // null for sample data: sample ids must never link to HashScan
-  /** Set when testnet was asked for but could not be read, so the screens say why they show sample data. */
+  /** The network the visitor chose. With sample data it is still the one asked for, so the switch stays put. */
+  network?: "testnet" | "mainnet";
+  /** Set when the network was asked for but could not be read, so the screens say why they show sample data. */
   notice?: string;
 }

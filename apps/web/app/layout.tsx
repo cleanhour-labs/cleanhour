@@ -9,7 +9,7 @@ const plex = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variabl
 
 export const metadata: Metadata = {
   title: { default: "Cleanhour", template: "%s · Cleanhour" },
-  description: "An agent buys clean electricity for a Lagos data centre one hour at a time, on Hedera testnet, and writes down why.",
+  description: "An agent buys clean electricity for a Lagos data centre one hour at a time, on Hedera, and writes down why.",
 };
 
 export const viewport: Viewport = {

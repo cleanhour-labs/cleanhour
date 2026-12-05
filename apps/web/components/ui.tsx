@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
-import { ensLink, hashscan } from "@/lib/config";
+import { ensLink } from "@/lib/config";
+import { getNet } from "@/lib/data";
+import { explorerFor } from "@/lib/network";
 import type { HourState } from "@/lib/types";
 
 /** The hour square: the one mark for an hour's state, the same in the grid, rows, sheet and trace. */
@@ -101,7 +103,7 @@ export function Filters({ items, label }: { items: { href: string; label: string
   );
 }
 
-type IdKind = keyof typeof hashscan;
+type IdKind = keyof ReturnType<typeof explorerFor>;
 
 /**
  * A ledger id. Live ids open HashScan; sample ids are plain text, because a link would point at
@@ -117,9 +119,11 @@ export function EnsName({ name }: { name: string }) {
   );
 }
 
-export function LedgerId({ id, kind, serial, live }: { id: string; kind: IdKind; serial?: number; live: boolean }) {
+/** Links to HashScan on the network the visitor is reading. */
+export async function LedgerId({ id, kind, serial, live }: { id: string; kind: IdKind; serial?: number; live: boolean }) {
   const text = serial !== undefined ? `${id} #${serial}` : id;
   if (!live) return <span className="num text-[12px] text-muted">{text}</span>;
+  const hashscan = explorerFor(await getNet());
   const href = kind === "token" ? hashscan.token(id, serial) : hashscan[kind](id);
   return (
     <a href={href} target="_blank" rel="noreferrer" className="num inline-flex items-center gap-0.5 text-[12px] text-ink underline decoration-ink/20 underline-offset-2 hover:decoration-ink/50">

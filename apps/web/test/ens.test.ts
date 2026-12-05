@@ -77,3 +77,17 @@ test("a market without a battery name still resolves, with no battery account", 
   assert.equal(ids?.accounts.battery, undefined);
   assert.equal(ids?.ens?.battery, undefined);
 });
+
+test("mainnet reads only mainnet accounts: testnet records on the name say 'not published yet'", async () => {
+  const early = await idsFromEns("cleanhour.eth", reader(), "mainnet");
+  assert.equal(early.ids, null);
+  assert.match(early.error ?? "", /still lists a Hedera testnet account.*not published/);
+  const main = Object.fromEntries(
+    Object.entries(RECORDS).map(([n, r]) => [n, { ...r, ...(r["hedera-account"] ? { "hedera-account": r["hedera-account"].replace("hedera:testnet:", "hedera:mainnet:") } : {}) }]),
+  );
+  const { ids, error } = await idsFromEns("cleanhour.eth", reader(main), "mainnet");
+  assert.equal(error, undefined);
+  assert.equal(ids?.accounts.issuer, "0.0.1001");
+  // And the other way round: mainnet records never show on the testnet screens.
+  assert.match((await idsFromEns("cleanhour.eth", reader(main), "testnet")).error ?? "", /still lists a Hedera mainnet account/);
+});

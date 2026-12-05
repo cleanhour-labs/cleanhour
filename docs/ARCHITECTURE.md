@@ -40,8 +40,8 @@ Certificates are demo attestations, not accredited registry certificates. Say so
 ## 2. Where everything lives (start from ENS)
 
 Start from **`issuer.test.cleanhour.eth`** on Sepolia (ENSv2) for Hedera **testnet**. The plain names
-(`issuer.cleanhour.eth`, ...) carry the Hedera **mainnet** agents. Both sets have the same records; the web app
-reads `CLEANHOUR_ENS` (default `test.cleanhour.eth`). Read text records through the UniversalResolver
+(`issuer.cleanhour.eth`, ...) carry the Hedera **mainnet** agents. Both sets have the same records; the web app's
+Testnet / Mainnet switch reads one set or the other (`CLEANHOUR_ENS` / `CLEANHOUR_MAINNET_ENS` override the roots). Read text records through the UniversalResolver
 `0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe` (viem `getEnsText`, or see `packages/ens/src/resolve.ts`).
 
 | Name | Key records |
@@ -84,7 +84,8 @@ nothing: read records the same way. Evidence links are in the README; local stat
 issuer `0.0.10976679`, seller `0.0.10976680`, buyer `0.0.10976681`, treasury `0.0.10976682`, facilitator `0.0.10976683`,
 battery `0.0.10976684`, vault `0.0.10976685`; collection `0.0.10976686`; audit topics issuer/seller/buyer/battery
 `0.0.10976687`–`0.0.10976690`; meter topics roof/solar/wind `0.0.10976691`–`0.0.10976693`; market `0.0.10976694`;
-USDC `0.0.456858`. A mainnet view of the web app needs `CLEANHOUR_ENS=cleanhour.eth` and the mainnet mirror.
+USDC `0.0.456858`. The web app shows them with its Mainnet switch; it accepts only `hedera:mainnet:` accounts there,
+so a testnet id can never appear as mainnet.
 
 Mirror node: `https://testnet.mirrornode.hedera.com/api/v1` (mainnet: `https://mainnet-public.mirrornode.hedera.com/api/v1`).
 Explorer links: `https://hashscan.io/testnet/{transaction|token|topic|account|schedule}/<id>`.

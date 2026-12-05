@@ -353,3 +353,30 @@ test("the battery's stored energy is offered, bought and traced; only the batter
   // Without the battery's account the reader trusts no stored-energy offer.
   assert.equal(lagos(buildLive(base), 6).offers.length, 0);
 });
+
+test("loadIds on mainnet: ENS only, under the plain root, state files ignored", async () => {
+  const calls: [string, string][] = [];
+  const fromEns = async (root: string, net: string) => (calls.push([root, net]), { ids });
+  assert.equal((await loadIds({ CLEANHOUR_TESTNET_STATE: JSON.stringify(STATE) }, fromEns, "mainnet")).ids, ids);
+  assert.equal((await loadIds({ CLEANHOUR_MAINNET_ENS: "other.eth" }, fromEns, "mainnet")).ids, ids);
+  assert.deepEqual(calls, [["cleanhour.eth", "mainnet"], ["other.eth", "mainnet"]]);
+  assert.ok((await loadIds({ CLEANHOUR_MAINNET_ENS: "https://evil" }, fromEns, "mainnet")).error);
+});
+
+test("network: anything but 'mainnet' reads as testnet, and links follow the network", async () => {
+  const { netOf, explorerFor, mirrorFor } = await import("../lib/network.ts");
+  assert.equal(netOf("mainnet"), "mainnet");
+  for (const x of [undefined, null, "", "MAINNET", "mainnet ", "prod"]) assert.equal(netOf(x), "testnet");
+  assert.equal(explorerFor("mainnet").tx("0.0.1@1.2"), "https://hashscan.io/mainnet/transaction/0.0.1@1.2");
+  assert.equal(explorerFor("testnet").token("0.0.5", 3), "https://hashscan.io/testnet/token/0.0.5/3");
+  assert.equal(mirrorFor("mainnet", {}), "https://mainnet-public.mirrornode.hedera.com");
+  assert.equal(mirrorFor("testnet", { CLEANHOUR_MIRROR: "https://m.example/", CLEANHOUR_MAINNET_MIRROR: "x" }), "https://m.example");
+});
+
+test("a network where the agents have not run yet shows blank hours, not dirty ones", () => {
+  const now = new Date("2026-12-04T21:30:00Z");
+  const d = buildLive({ ids, now, audit: { buyer: [], issuer: [], seller: [] }, market: [], meter: {} });
+  const past = d.days.flatMap((x) => x.hours).filter((h) => !h.isNow);
+  assert.ok(past.length > 0);
+  assert.ok(past.every((h) => h.state === "future"));
+});

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getData } from "@/lib/data";
+import { getData, getNet } from "@/lib/data";
 import { STORAGE, isStorage, plantByName } from "@/lib/config";
 import { dayLong, hourRange, lagosClock, lagosOf } from "@/lib/time";
 import { kwh, price } from "@/lib/view";
@@ -26,7 +26,7 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
   // A battery certificate's sequence number points at the issuer's discharge event, not at a meter.
   const meterTopic = stored ? data.ids?.audit.issuer : data.ids?.meter[c.plant];
   // The holder right now, from the ledger. A failed read falls back to what the agents' messages say.
-  const now = data.ids ? await nftNow(data.ids.collection, c.serial).catch(() => null) : null;
+  const now = data.ids ? await nftNow(await getNet(), data.ids.collection, c.serial).catch(() => null) : null;
   const acc = data.ids?.accounts;
   const ens = data.ids?.ens;
   const status: React.ReactNode =

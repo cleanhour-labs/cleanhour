@@ -374,6 +374,43 @@
     color: #06130c;
   }
 
+  /* Testnet / Mainnet: a two-way segmented switch. Mainnet's coral says "real money" at a glance. */
+  .net-toggle {
+    display: inline-flex;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 999px;
+    background: var(--sunk);
+    border: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
+    transition: opacity 150ms;
+  }
+  .net-toggle button {
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    color: var(--ink-2);
+    transition: background-color 160ms, color 160ms, box-shadow 160ms;
+  }
+  .net-toggle button:hover:not(.net-on) {
+    color: var(--ink);
+  }
+  .net-toggle .net-on {
+    font-weight: 500;
+    color: #fff;
+  }
+  .net-toggle .net-testnet {
+    background: var(--green);
+    box-shadow: 0 2px 8px -3px color-mix(in srgb, var(--green) 70%, transparent);
+  }
+  .net-toggle .net-mainnet {
+    background: var(--coral);
+    box-shadow: 0 2px 8px -3px color-mix(in srgb, var(--coral) 70%, transparent);
+  }
+  .dark .net-toggle .net-testnet {
+    color: #06130c;
+  }
+
   /* The mark keeps its ink square visible on the night page. */
   .dark .mark {
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink) 22%, transparent);
