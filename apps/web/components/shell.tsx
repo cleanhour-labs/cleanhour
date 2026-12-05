@@ -26,10 +26,12 @@ export async function Shell({ children }: { children: React.ReactNode }) {
               <span className="text-[16px] font-medium">Cleanhour</span>
             </Link>
             <Tabs waiting={waiting} />
-            <span className="ml-auto flex items-center gap-3 md:gap-5">
-              <span className="hidden md:contents">
-                <SourcePill source={data.source} />
-              </span>
+            <span className="ml-auto flex items-center gap-3">
+              {data.source === "sample" ? (
+                <span className="hidden md:contents">
+                  <SourcePill source={data.source} />
+                </span>
+              ) : null}
               <NetToggle net={data.network ?? "testnet"} />
               <ThemeToggle />
               {signIn ? (
@@ -38,11 +40,6 @@ export async function Shell({ children }: { children: React.ReactNode }) {
                   usdToken={data.ids?.usdToken ?? null}
                   usdLabel={(data.network ?? "testnet") === "mainnet" ? "USDC" : "test USD"}
                 />
-              ) : null}
-              {signIn ? (
-                <Link href="/login?signout=1" className="text-[13px] text-ink-2 transition-colors hover:text-ink">
-                  Sign out
-                </Link>
               ) : null}
             </span>
           </header>
