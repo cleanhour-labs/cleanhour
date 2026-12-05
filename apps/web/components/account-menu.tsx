@@ -3,6 +3,8 @@
 // the network the visitor chose (read from the public mirror node), and Copy, HashScan and Sign out.
 // HashPack (or any outside wallet) first, else the person's Privy wallet. Nothing is signed here.
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { NET_COOKIE, type Net } from "@/lib/network";
 import Link from "next/link";
 import { usePrivy } from "@privy-io/react-auth";
 import { Check, ChevronsUpDown, Copy, ExternalLink, LogIn, LogOut } from "lucide-react";
@@ -25,6 +27,24 @@ interface Props {
   usdLabel: string;
   /** "side": a full-width card in the sidebar that opens upwards. "bar": a round button in the phone header. */
   place: "side" | "bar";
+  other: { net: Net; mirror: string; label: string };
+}
+
+/** The wallet's account on the other network, looked up only when it has none on this one. */
+function useOtherAccount(addr: string | undefined, here: Bal | "none" | null, mirror: string) {
+  const [acct, setAcct] = useState<string | null | undefined>(undefined); // undefined: not looked up
+  useEffect(() => {
+    if (here !== "none" || !addr) return setAcct(undefined);
+    let stop = false;
+    fetch(`${mirror}/api/v1/accounts/${addr}`, { signal: AbortSignal.timeout(8000) })
+      .then(async (r) => (r.ok ? ((await r.json()) as { account?: string }).account ?? null : null))
+      .catch(() => null)
+      .then((a) => !stop && setAcct(a));
+    return () => {
+      stop = true;
+    };
+  }, [addr, here, mirror]);
+  return acct;
 }
 
 function useBalance(addr: string | undefined, mirror: string, usdToken: string | null) {
@@ -62,12 +82,18 @@ function Avatar({ size }: { size: number }) {
   return <span aria-hidden="true" className="shrink-0 rounded-full bg-[linear-gradient(135deg,var(--leaf),var(--green))]" style={{ width: size, height: size }} />;
 }
 
-function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, place }: Props) {
+function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, place, other }: Props) {
   const { ready, authenticated, user } = usePrivy();
   const wallets = (user?.linkedAccounts ?? []).filter((a) => a.type === "wallet" && "chainType" in a && a.chainType === "ethereum") as { address: string; walletClientType?: string }[];
   const w = wallets.find((a) => a.walletClientType !== "privy") ?? wallets.find((a) => a.walletClientType === "privy");
   const addr = w?.address?.toLowerCase();
   const bal = useBalance(addr, mirror, usdToken);
+  const otherAcct = useOtherAccount(addr, bal, other.mirror);
+  const router = useRouter();
+  const switchNet = () => {
+    document.cookie = `${NET_COOKIE}=${other.net}; path=/; max-age=31536000; samesite=lax`;
+    router.refresh();
+  };
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -105,7 +131,7 @@ function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, plac
       </Link>
     );
   const how = w.walletClientType && w.walletClientType !== "privy" ? `${w.walletClientType} wallet` : "Privy wallet";
-  const status = bal === null ? "Reading balance" : bal === "none" ? `No ${netLabel} account yet` : (bal.account ?? "");
+  const status = bal === null ? "Reading balance" : bal === "none" ? (otherAcct ? `${other.label} account ${otherAcct}` : `No ${netLabel} account`) : (bal.account ?? "");
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(w.address);
@@ -163,10 +189,25 @@ function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, plac
             {bal === null ? (
               <span className="text-[14px] text-ink-2">Reading balance</span>
             ) : bal === "none" ? (
-              <>
-                <span className="text-[14px] font-medium">No account for this wallet yet</span>
-                <span className="text-[12px] leading-5 text-ink-2">Send HBAR to the address to create one.</span>
-              </>
+              otherAcct ? (
+                <>
+                  <span className="text-[14px] font-medium">This is your {other.label.toLowerCase()} account</span>
+                  <span className="num text-[12px] text-ink-2">{otherAcct}</span>
+                  <span className="text-[12px] leading-5 text-muted">
+                    HashPack signed you in with this account. To use {netLabel.toLowerCase()}, switch HashPack to your {netLabel.toLowerCase()} account and sign in again.
+                  </span>
+                  <button type="button" onClick={switchNet} className="mt-1.5 w-fit rounded-[8px] border line px-2.5 py-1 text-[12px] text-ink hover:bg-sunk">
+                    View {other.label} instead
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="text-[14px] font-medium">No {netLabel.toLowerCase()} account for this wallet</span>
+                  <span className="text-[12px] leading-5 text-ink-2">
+                    {otherAcct === undefined ? "Checking the other network" : `Pick a ${netLabel.toLowerCase()} account in your wallet, then sign out and sign in again.`}
+                  </span>
+                </>
+              )
             ) : (
               <>
                 <span className="num text-[14px] font-medium">{bal.account}</span>

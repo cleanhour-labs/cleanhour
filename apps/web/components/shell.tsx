@@ -39,6 +39,9 @@ export async function Shell({ children }: { children: React.ReactNode }) {
     netLabel: NET_INFO[net].label,
     usdToken: data.ids?.usdToken ?? null,
     usdLabel: net === "mainnet" ? "USDC" : "test USD",
+    // A wallet that has no account here may be the visitor's account on the other network (HashPack signs in with
+    // whichever account is active in it): the menu checks there too and offers the switch.
+    other: { net: (net === "mainnet" ? "testnet" : "mainnet") as "testnet" | "mainnet", mirror: NET_INFO[net === "mainnet" ? "testnet" : "mainnet"].mirror, label: NET_INFO[net === "mainnet" ? "testnet" : "mainnet"].label },
   };
   return (
     <>
