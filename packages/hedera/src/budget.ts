@@ -1,6 +1,7 @@
 // The buyer's budget: dc-lagos-treasury's allowance to the buyer agent, plus the 2-of-2 vault's balance.
 import { kit, kitAmount } from "./agentkit.ts";
 import { cfg } from "./config.ts";
+import { loadState } from "./state.ts";
 import { currentBuyer } from "./agent-context.ts";
 
 const who = () => currentBuyer()?.name ?? "dc-lagos";
@@ -51,10 +52,11 @@ export async function topUpVault(minUnits: bigint): Promise<string | null> {
 }
 
 export async function budgetView() {
-  const treasury = party("treasury");
+  // Ids only: with an owner-funded agent the treasury is the owner's account and no key for it exists here.
+  const treasury = loadState().accounts.treasury!;
   const buyer = party("buyer");
   const usd = usdToken();
-  const a = await allowance(treasury.id.toString(), buyer.id.toString(), usd);
+  const a = await allowance(treasury, buyer.id.toString(), usd);
   const vault = await tokenBalance(vaultId().toString(), usd);
   return {
     allowanceRemaining: fromUnits(a.remaining),

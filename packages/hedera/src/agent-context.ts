@@ -17,7 +17,11 @@ export interface BuyerContext {
   role?: "buyer";
   name: string; // ENS-style label, e.g. "kemi-home"
   accounts: { buyer: string; treasury: string; vault: string };
-  keys: { buyer: PrivateKey; treasury: PrivateKey };
+  /** treasury is absent when the owner's own account is the treasury and vault (custody "owner"). */
+  keys: { buyer: PrivateKey; treasury?: PrivateKey };
+  /** "owner": nothing of the owner's is held here. Spot buys spend the allowance the owner granted from their own
+   * account; large buys are scheduled straight from that account, so they need the owner's own signature. */
+  custody?: "server" | "owner";
   auditTopic: string;
   approverKey: string; // the owner's wallet public key (hex, compressed ECDSA): the vault's 2nd key
   rules: AgentRules;

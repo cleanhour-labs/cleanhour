@@ -51,7 +51,11 @@ export function operator(): Party {
 export function keyFor(role: AgentRole | "human"): PrivateKey {
   const a = currentAgent();
   if (a?.role === "seller" && role === "seller") return a.keys.seller;
-  if (a && a.role !== "seller" && (role === "buyer" || role === "treasury")) return a.keys[role];
+  if (a && a.role !== "seller" && role === "buyer") return a.keys.buyer;
+  if (a && a.role !== "seller" && role === "treasury") {
+    if (!a.keys.treasury) throw new Error(`${a.name}: the treasury is the owner's own account; its key is never on this server`);
+    return a.keys.treasury;
+  }
   if (a && a.role !== "seller" && role === "human") throw new Error(`${a.name}: the second vault key is the owner's wallet; it is never on this server`);
   return envKeyFor(role);
 }

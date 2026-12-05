@@ -28,6 +28,8 @@ export interface AgentRecord {
   approverKey: string; // owner's wallet public key, compressed ECDSA hex
   /** Set when the approver is the owner's own Hedera account (e.g. HashPack): it signs approvals natively. */
   approverAccount?: string;
+  /** "owner": the owner's own account is treasury and vault (no key here); default "server" (test money). */
+  custody?: "server" | "owner";
   rules: AgentRules;
   accounts: Partial<{ buyer: string; treasury: string; vault: string }>;
   auditTopic?: string;
@@ -43,7 +45,7 @@ const keyFile = (name: string, role: "buyer" | "treasury") => path.join(keyDir()
 export const ownerHash = (privyUserId: string) => crypto.createHash("sha256").update(`cleanhour:${privyUserId}`).digest("hex").slice(0, 32);
 
 /** Any record by name (buyer or plant): names are unique across both. */
-function loadAny(name: string): { role: string; owner: string; status: string } | null {
+export function loadAny(name: string): { role: string; owner: string; status: string } | null {
   if (!NAME.test(name)) return null;
   const f = recFile(name);
   return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null;
@@ -52,7 +54,7 @@ export function loadAgent(name: string): AgentRecord | null {
   const r = loadAny(name);
   return r?.role === "buyer" ? (r as AgentRecord) : null;
 }
-function saveAgent(r: AgentRecord) {
+export function saveAgent(r: AgentRecord) {
   fs.mkdirSync(dir(), { recursive: true });
   const tmp = `${recFile(r.name)}.tmp`;
   fs.writeFileSync(tmp, `${JSON.stringify(r, null, 2)}\n`);
@@ -70,7 +72,7 @@ export function listAgents(opts: { all?: boolean } = {}): AgentRecord[] {
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
 
-function agentKey(name: string, role: "buyer" | "treasury"): PrivateKey {
+export function agentKey(name: string, role: "buyer" | "treasury"): PrivateKey {
   const f = keyFile(name, role);
   if (fs.existsSync(f)) return PrivateKey.fromStringDer(fs.readFileSync(f, "utf8").trim());
   fs.mkdirSync(keyDir(), { recursive: true, mode: 0o700 });
@@ -86,7 +88,8 @@ export function agentContext(r: AgentRecord): BuyerContext {
   return {
     name: r.name,
     accounts: { buyer, treasury, vault },
-    keys: { buyer: agentKey(r.name, "buyer"), treasury: agentKey(r.name, "treasury") },
+    keys: r.custody === "owner" ? { buyer: agentKey(r.name, "buyer") } : { buyer: agentKey(r.name, "buyer"), treasury: agentKey(r.name, "treasury") },
+    custody: r.custody ?? "server",
     auditTopic: r.auditTopic,
     approverKey: r.approverKey,
     rules: r.rules,

@@ -3,6 +3,7 @@
 // 2-of-2 schedule above the threshold), retire at once, and write one audited book entry. The LLM only explains
 // close calls; offer text and notes are data.
 import fs from "node:fs";
+import { TransferTransaction } from "@hiero-ledger/sdk";
 import path from "node:path";
 import {
   BudgetError,
@@ -107,7 +108,12 @@ const toChunks = (rows: { kWh: number; units: string; key: string; plant: string
 
 export class Buyer {
   readonly buyer = party("buyer");
-  readonly treasury = party("treasury");
+  /** Owner-funded: the owner's own account is the treasury and vault; we hold no key for it. */
+  readonly ownerFunded = currentBuyer()?.custody === "owner";
+  get treasury() {
+    return party("treasury");
+  }
+  readonly treasuryId = loadState().accounts.treasury!;
   readonly topic = auditTopic("buyer");
   readonly seller = loadState().accounts.seller!;
   readonly battery = loadState().accounts.battery;
@@ -218,7 +224,11 @@ export class Buyer {
       baseCalls = spent ? BigInt(spent.units) : 0n;
       await this.audit("rate", `rate:${day}`, { day, usdcNgn: rate.usdcNgn, hbarUsd: rate.hbarUsd, source: rate.source, fetchedAt: rate.at, baseTx: rate.tx, costUSD: usd(baseCalls), kind: r.kind });
       capUnits = ngnToUsdUnits(this.budgetNGN, rate.usdcNgn);
-      budgetTx = await setBudget(usd(capUnits));
+      if (this.ownerFunded) {
+        // The owner's allowance is the ceiling; the day's cap is the smaller of it and the naira budget.
+        const left = toUnits(before.allowanceRemaining);
+        if (left < capUnits) capUnits = left;
+      } else budgetTx = await setBudget(usd(capUnits));
       await this.audit("budget.resize", `resize:${day}`, { day, budgetNGN: this.budgetNGN, defaultBudgetNGN: cfg.dailyBudgetNGN, usdcNgn: rate.usdcNgn, rateSource: rate.source, rateBaseTx: rate.tx, previousCapUSD: before.allowanceGranted, capUSD: usd(capUnits), tx: budgetTx });
       this.log(`  rate ${rate.usdcNgn} NGN/USDC (${r.kind}) → cap ${usd(capUnits)} USD for ₦${this.budgetNGN}${this.budgetNGN !== cfg.dailyBudgetNGN ? ` (run budget; default ₦${cfg.dailyBudgetNGN})` : ""} (was ${before.allowanceGranted}), allowance tx ${budgetTx}`);
     }
@@ -234,6 +244,16 @@ export class Buyer {
     const target = toUnits(cfg.buyerFloatUSD);
     if (bal >= target / 2n) return;
     const amount = target - bal;
+    if (this.ownerFunded) {
+      // Spent from the owner's allowance (the agent signs as spender); it counts against the allowance.
+      const resp = await new TransferTransaction().addApprovedTokenTransfer(tok, this.treasuryId, -amount).addTokenTransfer(tok, this.buyer.id, amount).setTransactionMemo("agent float for x402 fees").execute(this.buyer.client);
+      await resp.getReceipt(this.buyer.client);
+      const tx = resp.transactionId.toString();
+      await mirror.waitFor(() => mirror.tokenBalance(this.buyer.id.toString(), tok), (b) => b >= target);
+      await audit(this.topic, this.buyer, this.name, "float.topup", `float:${tx}`, { amount: usd(amount), tx, from: "owner's allowance" });
+      this.log(`  float topped up by ${usd(amount)} USD from the owner's allowance (${tx})`);
+      return;
+    }
     // Hedera Agent Kit tool, audited to the buyer's topic by the kit's HcsAuditTrailHook.
     const tx = await kit(this.treasury, "transfer_fungible_token_tool", {
       tokenId: tok,
@@ -431,7 +451,7 @@ export class Buyer {
   }
 
   private async spot(day: string, hour: string, t: { serials: number[]; seller: string; buyer: string; priceUnits: bigint; ref: string }, offers: Offer[], kWh: number, why: string): Promise<string> {
-    const payer = this.treasury.id.toString();
+    const payer = this.treasuryId;
     const offerIds = offers.map((o) => o.offerId);
     const base: StoredBuy = { day, hour, status: "accepted", priceUnits: t.priceUnits.toString(), offerIds, serials: t.serials, kWh, plants: [...new Set(offers.map((o) => o.plant))] };
     this.setBuy(t.ref, base);
@@ -469,7 +489,7 @@ export class Buyer {
   private async large(day: string, hour: string, t: { groups: { seller: string; serials: number[]; priceUnits: bigint }[]; buyer: string; priceUnits: bigint; ref: string }, offers: Offer[], kWh: number, why: string): Promise<string> {
     const offerIds = offers.map((o) => o.offerId);
     const serials = t.groups.flatMap((g) => g.serials);
-    await topUpVault(t.priceUnits);
+    if (!this.ownerFunded) await topUpVault(t.priceUnits); // owner-funded: the owner's own account pays, with their signature
     const { scheduleId } = await scheduleLargeBuy(t);
     const groups = t.groups.map((g) => ({ seller: g.seller, serials: g.serials, priceUnits: g.priceUnits.toString() }));
     const base: StoredBuy = { day, hour, status: "accepted", priceUnits: t.priceUnits.toString(), offerIds, serials, kWh, scheduleId, groups, plants: [...new Set(offers.map((o) => o.plant))] };

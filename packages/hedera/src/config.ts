@@ -100,6 +100,8 @@ const NETS = {
     signupOpen: true, // anyone with the invite code may create a buyer agent (test money only)
     plantSources: ["sim", "push", "deye"] as ("sim" | "push" | "deye" | "enode")[], // meters a signed-up plant may use
     plantFunding: { hbar: 15, usd: "1.00" }, // operator -> each new plant (fees; test money)
+    ownerBuyers: false, // test money: agents are funded by us (custodial, test USD); see the other network
+    ownerAgent: { hbar: 3, allowanceDays: 7 },
     plants: {
       "roof-lagos": roof,
       "solar-sim": { tech: "solar", capacityKw: 2000, simulated: true, ...solarAt },
@@ -147,6 +149,8 @@ const NETS = {
     signupOpen: false, // real money: no self-serve buyer agents (they would hold people's USDC on our server)
     plantSources: ["deye"] as ("sim" | "push" | "deye" | "enode")[], // real money: vendor-read meters only
     plantFunding: { hbar: 4, usd: "0.05" }, // ~10 days of hourly readings and issuance fees, paid by us
+    ownerBuyers: true, // real money: buyer agents funded from the owner's own wallet, which keeps the USDC
+    ownerAgent: { hbar: 3, allowanceDays: 7 }, // HBAR the owner sends the agent for its own fees; allowance = budget x days
     // Same load as testnet (not scaled): a job hour (400 kWh = 1.20 USD) must still need the 2-of-2 on mainnet,
     // and the 750 kW solar-sim's sunny hours (~435 kWh) can cover it.
     buyerLoad: {

@@ -10,8 +10,8 @@ export const metadata: Metadata = { title: "Buyer agents" };
 
 export default async function BuyersPage() {
   const net = await getNet();
-  const open = net === "testnet";
-  const agents = open ? await fetchAgents(net) : [];
+  const open = true; // testnet: funded by the market; mainnet: funded from the owner's own wallet
+  const agents = await fetchAgents(net);
   return (
     <>
       <PageTitle title="Buyer agents" sub="Each agent buys clean electricity hour by hour for someone, inside their budget, and asks them before a large buy." />

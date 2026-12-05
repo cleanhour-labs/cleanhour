@@ -32,7 +32,8 @@ if (!(budgetNGN > 0)) {
 }
 console.log(`RUN BUDGET: ₦${budgetNGN}${budgetNGN === cfg.dailyBudgetNGN ? " (default)" : ` (default ₦${cfg.dailyBudgetNGN})`}; battery ${withBattery ? "ON" : "off"}`);
 const sellerReader = new MarketReader(parties);
-// --seller-only: readings, certificates and offers, no buyer (mainnet roof minting without buyer spend).
+// --seller-only: the fleet runs readings, certificates and offers but not its own buyer (dc-lagos); signed-up
+// buyers and plants still run (they spend their owners' money, not ours).
 const sellerOnly = process.argv.includes("--seller-only");
 const buyer = sellerOnly ? null : new Buyer(new MarketReader(parties), console.log, { budgetNGN });
 const doneHours = new Set<string>(); // seller-only: hours finished in this process (each step is idempotent on restart)
@@ -45,7 +46,6 @@ const batteryReader = new MarketReader(parties);
 // created, so a new sign-up buys within a minute (that hour's certificates are still on offer).
 const agents = new Map<string, { ctx: BuyerContext; buyer: Buyer; fromHour: string }>();
 async function refreshAgents() {
-  if (sellerOnly) return;
   for (const r of listAgents().slice(0, MAX_AGENTS)) {
     if (agents.has(r.name)) continue;
     try {
@@ -208,15 +208,13 @@ async function tick() {
 /** Already handled by the buyer (its book has a final entry for the hour)? Keeps catch-up from repeating work. */
 async function alreadyDone(day: string, h: string): Promise<boolean> {
   if (sellerOnly) {
-    // Done once the fleet seller's book has this hour's reading for every plant it runs (survives a restart).
-    if (doneHours.has(h)) return true;
+    // No fleet buyer: the fleet part is done once the fleet seller's book has this hour's reading for every plant
+    // it runs (survives a restart). Signed-up plants and buyers are checked below as usual.
     const f = sellerBookFile();
-    if (!fs.existsSync(f)) return false;
-    const b = JSON.parse(fs.readFileSync(f, "utf8")) as { readings?: Record<string, unknown> };
+    const b = fs.existsSync(f) ? (JSON.parse(fs.readFileSync(f, "utf8")) as { readings?: Record<string, unknown> }) : {};
     const fleet = (process.env.CLEANHOUR_PLANTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-    return (fleet.length ? fleet : Object.keys(cfg.plants)).every((p) => !!b.readings?.[`${p}:${h}`]);
-  }
-  if (!hourDone(path.join(ROOT, "state", `${cfg.network}-buyer.json`), day, h)) return false;
+    if (!doneHours.has(h) && !(fleet.length ? fleet : Object.keys(cfg.plants)).every((p) => !!b.readings?.[`${p}:${h}`])) return false;
+  } else if (!hourDone(path.join(ROOT, "state", `${cfg.network}-buyer.json`), day, h)) return false;
   if (![...plants].every(([name, p]) => h < p.fromHour || plantHourDone(name, h) || (retryAfter.get(`plant:${name}`) ?? 0) > Date.now())) return false;
   return [...agents].every(([name, a]) => h < a.fromHour || agentDone(name, day, h) || (retryAfter.get(name) ?? 0) > Date.now());
 }

@@ -12,7 +12,7 @@ type Connector = import("@hashgraph/hedera-wallet-connect").DAppConnector;
 const connectors = new Map<Net, Promise<Connector>>();
 
 /** One WalletConnect connector per network for the page's life. */
-function connectorFor(net: Net): Promise<Connector> {
+export function connectorFor(net: Net): Promise<Connector> {
   if (!connectors.has(net)) {
     connectors.set(
       net,
@@ -91,4 +91,18 @@ export function ApproveButton({ scheduleId, wallet, net, explorer, precheck }: {
       </p>
     </div>
   );
+}
+
+/** The connected HashPack signer for `account`, connecting the extension (or the QR modal) if needed. */
+export async function hashpackSigner(net: Net, account: string) {
+  const dc = await connectorFor(net);
+  const mine = () => dc.signers.find((s) => s.getAccountId().toString() === account);
+  if (!mine()) {
+    const ext = dc.extensions.find((e) => e.available && /hashpack/i.test(e.name ?? ""));
+    if (ext) await dc.connectExtension(ext.id);
+    else await dc.openModal();
+  }
+  const signer = mine();
+  if (!signer) throw new Error(`this needs your account ${account}; the wallet connected ${dc.signers.map((s) => s.getAccountId().toString()).join(", ") || "none"}`);
+  return signer;
 }

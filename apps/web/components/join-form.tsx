@@ -7,6 +7,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Plus, Trash2, Wallet } from "lucide-react";
 import { signupHash, usePrivyWallet } from "@/lib/privy-wallet";
+import { hashpackSigner } from "@/components/approve-button";
 
 interface Job {
   id: string;
@@ -18,7 +19,7 @@ interface Job {
 
 const STEPS = ["Sign in", "Rules and budget", "Approve with your wallet", "Agent funded and running"];
 
-function JoinFormInner() {
+function JoinFormInner({ net }: { net: "testnet" | "mainnet" }) {
   const w = usePrivyWallet();
   const router = useRouter();
   const [name, setName] = useState("");
@@ -39,6 +40,7 @@ function JoinFormInner() {
     if (!w.authenticated) return w.login();
     if (!nameOk) return setState({ k: "error", msg: "Name: 3 to 24 lowercase letters, digits or -" });
     try {
+      if (net === "mainnet") return await ownerFlow();
       let signature: string | undefined;
       if (!useHedera) {
         setState({ k: "busy", msg: "Confirm in your Privy wallet" });
@@ -56,6 +58,37 @@ function JoinFormInner() {
       const m = (err as Error).message ?? String(err);
       setState({ k: "error", msg: /reject|denied|cancel/i.test(m) ? "Cancelled in the wallet" : m.slice(0, 200) });
     }
+  };
+
+  /** Real money: the owner's HashPack signs and pays each step; we hold nothing of theirs. */
+  const ownerFlow = async () => {
+    if (!w.linked) throw new Error("Sign in with HashPack: on mainnet your agent is funded from your own wallet");
+    const rules = {
+      budgetNGN: Number(budget),
+      approvalThresholdUSD: threshold,
+      load: { baseKwh: Number(base), jobs: jobs.map((j) => ({ id: j.id, kWh: Number(j.kWh), hours: Number(j.hours), earliest: Number(j.earliest), deadline: Number(j.deadline) })) },
+    };
+    const body = { invite, name, rules, wallet: w.linked.address };
+    const { Transaction } = await import("@hiero-ledger/sdk");
+    for (let guard = 0; guard < 12; guard++) {
+      let r: { step: string; bytes?: string; summary?: string; payer?: string };
+      try {
+        r = await w.call("join/buyer/owner", body);
+      } catch (e) {
+        if (/waiting for your wallet/.test((e as Error).message)) {
+          await new Promise((ok) => setTimeout(ok, 4000));
+          continue;
+        }
+        throw e;
+      }
+      if (r.step === "done") return router.push(`/buyer/${name}?new=1`);
+      setState({ k: "busy", msg: `Confirm in HashPack: ${r.summary ?? r.step}` });
+      const signer = await hashpackSigner("mainnet", r.payer!);
+      await Transaction.fromBytes(Buffer.from(r.bytes!, "base64")).executeWithSigner(signer);
+      setState({ k: "busy", msg: "Sent. Checking it on the ledger" });
+      await new Promise((ok) => setTimeout(ok, 4000));
+    }
+    throw new Error("sign-up is taking too long: open your agent's page in a minute, or try again");
   };
 
   const setJob = (i: number, k: keyof Job, v: string) => setJobs((js) => js.map((j, n) => (n === i ? { ...j, [k]: v } : j)));
@@ -124,7 +157,7 @@ function JoinFormInner() {
           ) : null}
         </section>
 
-        {w.linked ? (
+        {w.linked && net === "testnet" ? (
           <section className="panel grid gap-3 p-5 md:p-6">
             <h2 className="panel-title">Who approves large buys</h2>
             {(
@@ -157,7 +190,11 @@ function JoinFormInner() {
           {state.k === "error" ? <p className="text-[13px] text-coral-text">{state.msg}</p> : null}
           {w.authenticated ? (
             <p className="text-[12px] text-muted">
-              {useHedera
+              {net === "mainnet"
+                ? w.linked
+                  ? "HashPack will ask you to sign two transactions: create and fund your agent, then its USDC allowance."
+                  : "On mainnet sign in with HashPack: your agent is funded from, and spends from, your own wallet."
+                : useHedera
                 ? "Your wallet account becomes the vault's second key. Nothing is signed now; nothing is spent from it at sign-up."
                 : "Your Privy wallet signs once to become the approver. Nothing is spent from it: we pay the network fees."}
             </p>
@@ -178,17 +215,20 @@ function JoinFormInner() {
           ))}
         </ol>
         <p className="mt-5 text-[12px] leading-5 text-muted">
-          We create three accounts on Hedera testnet: the agent, a treasury it may spend from up to your daily cap, and a vault that needs both the agent and your wallet. We fund them with test USD (3 days of your budget, no real value) and HBAR for fees. Certificates are demo attestations.
+          {net === "mainnet"
+            ? "Real money, and it stays in your wallet. Your HashPack creates the agent and gives it a few HBAR for its own fees, then allows it to spend up to 7 days of your budget in USDC. Large buys are paid from your account only when you sign. Remove the allowance any time in your wallet."
+            : "We create three accounts on Hedera testnet: the agent, a treasury it may spend from up to your daily cap, and a vault that needs both the agent and your wallet. We fund them with test USD (3 days of your budget, no real value) and HBAR for fees."}{" "}
+          Certificates are demo attestations.
         </p>
       </aside>
     </form>
   );
 }
 
-export function JoinForm() {
+export function JoinForm({ net = "testnet" }: { net?: "testnet" | "mainnet" }) {
   return (
     <NeedsPrivy>
-      <JoinFormInner />
+      <JoinFormInner net={net} />
     </NeedsPrivy>
   );
 }

@@ -67,7 +67,7 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
         title={a.name}
         sub={
           <>
-            Buyer agent on Hedera {net}. Buys {a.rules.load.baseKwh} kWh of clean electricity every hour
+            Buyer agent on Hedera {net}{a.custody === "owner" ? ", paid from its owner's own wallet" : ""}. Buys {a.rules.load.baseKwh} kWh of clean electricity every hour
             {a.rules.load.jobs.length ? ` plus ${a.rules.load.jobs.map((j) => j.id).join(" and ")}` : ""}, up to ₦{a.rules.budgetNGN.toLocaleString("en-US")} a day.
           </>
         }
@@ -77,7 +77,9 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
       {isNew ? (
         <Panel className="enter mb-4">
           <p className="text-[14px]">
-            Your agent is live. It was funded with {a.fundedUSD ?? "?"} test USD and starts with the hour that just ended: its first purchase shows up here within a few minutes.
+            {a.custody === "owner"
+              ? "Your agent is live. It spends from the USDC allowance you gave it, never more than your daily budget, and starts with the hour that just ended: its first purchase shows up here within a few minutes."
+              : `Your agent is live. It was funded with ${a.fundedUSD ?? "?"} test USD and starts with the hour that just ended: its first purchase shows up here within a few minutes.`}
           </p>
         </Panel>
       ) : null}
@@ -121,12 +123,20 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
             <IdRow icon={<Wallet size={14} strokeWidth={1.6} />} k="Agent account">
               <LedgerId id={a.accounts.buyer} kind="account" live={live} />
             </IdRow>
-            <IdRow icon={<Landmark size={14} strokeWidth={1.6} />} k="Treasury (daily allowance)">
-              <LedgerId id={a.accounts.treasury} kind="account" live={live} />
-            </IdRow>
-            <IdRow icon={<KeyRound size={14} strokeWidth={1.6} />} k="Vault (agent + your wallet)">
-              <LedgerId id={a.accounts.vault} kind="account" live={live} />
-            </IdRow>
+            {a.custody === "owner" ? (
+              <IdRow icon={<Landmark size={14} strokeWidth={1.6} />} k="Pays from (your account, by allowance)">
+                <LedgerId id={a.accounts.treasury} kind="account" live={live} />
+              </IdRow>
+            ) : (
+              <>
+                <IdRow icon={<Landmark size={14} strokeWidth={1.6} />} k="Treasury (daily allowance)">
+                  <LedgerId id={a.accounts.treasury} kind="account" live={live} />
+                </IdRow>
+                <IdRow icon={<KeyRound size={14} strokeWidth={1.6} />} k="Vault (agent + your wallet)">
+                  <LedgerId id={a.accounts.vault} kind="account" live={live} />
+                </IdRow>
+              </>
+            )}
             <IdRow icon={<Fingerprint size={14} strokeWidth={1.6} />} k={a.approverAccount ? "Approves large buys (your HashPack)" : "Your approver key (Privy wallet)"}>
               {a.approverAccount ? (
                 <LedgerId id={a.approverAccount} kind="account" live={live} />

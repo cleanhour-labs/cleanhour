@@ -9,6 +9,7 @@ import { signerKey, signupHash } from "./keys.ts";
 import { parseRules, RulesError } from "./rules.ts";
 import { Limiter } from "./limits.ts";
 import { hederaAccountFor, linkedWallets } from "./wallet.ts";
+import { ownerJoinStep } from "./owner-join.ts";
 import crypto from "node:crypto";
 import { createPlant, parsePlant, PlantError, pushTokenHash, resumeEns, sourcesAllowed } from "./plants.ts";
 import { hourLabel, isComplete, loadPlant, parseHour, registeredPlants, savePushed, type PlantRecord } from "@cleanhour/hedera";
@@ -46,6 +47,7 @@ const publicView = (r: AgentRecord) => ({
   auditTopic: r.auditTopic,
   approverKey: r.approverKey,
   approverAccount: r.approverAccount,
+  custody: r.custody ?? "server",
   rules: r.rules,
   fundedUSD: r.fundedUSD,
   txs: r.txs,
@@ -56,7 +58,7 @@ app.disable("x-powered-by");
 app.use(express.json({ limit: "8kb" }));
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, network: cfg.network, signup: cfg.signupOpen, buyers: cfg.signupOpen, meterSources: sourcesAllowed() });
+  res.json({ ok: true, network: cfg.network, signup: cfg.signupOpen, buyers: cfg.signupOpen ? "funded" : cfg.ownerBuyers ? "own-wallet" : false, meterSources: sourcesAllowed() });
 });
 
 const plantView = (r: PlantRecord) => ({
@@ -201,6 +203,44 @@ app.post("/api/join/buyer", auth, async (req, res) => {
   } catch (e) {
     if (e instanceof RegistryError) return void res.status(e.status).json({ error: e.message });
     console.error(`join ${name} failed: ${(e as Error).message}`);
+    res.status(502).json({ error: "the network refused a step: try again (nothing is created twice)" });
+  } finally {
+    creating.delete(name);
+  }
+});
+
+// Owner-funded buyer (real money): the owner's wallet signs and pays each step; we hold nothing of theirs.
+app.post("/api/join/buyer/owner", auth, async (req, res) => {
+  const user = res.locals.user as string;
+  const b = req.body as { invite?: unknown; name?: unknown; rules?: unknown; wallet?: unknown };
+  if (typeof b.invite !== "string" || b.invite !== invite) return void res.status(401).json({ error: "wrong invite code" });
+  const name = typeof b.name === "string" ? b.name.trim().toLowerCase() : "";
+  let rules;
+  try {
+    rules = parseRules(b.rules);
+  } catch (e) {
+    return void res.status(400).json({ error: (e as RulesError).message });
+  }
+  const wallet = typeof b.wallet === "string" ? b.wallet.toLowerCase() : "";
+  if (!appSecret) return void res.status(503).json({ error: "wallet accounts are not set up on this server" });
+  let acct: { account: string; key: string } | null;
+  try {
+    if (!(await linkedWallets(user, appId, appSecret)).includes(wallet)) return void res.status(403).json({ error: "that wallet is not one you signed in with" });
+    acct = await hederaAccountFor(wallet);
+  } catch (e) {
+    console.error(`wallet lookup failed: ${(e as Error).message}`);
+    return void res.status(502).json({ error: "could not check your wallet: try again" });
+  }
+  if (!acct) return void res.status(400).json({ error: "no Hedera account with an ECDSA key for that wallet on this network" });
+  if (!loadAgent(name) && (!joinHour.take("all") || !joinDay.take("all"))) return void res.status(429).json({ error: "too many sign-ups right now: try again later" });
+  if (creating.has(name)) return void res.status(409).json({ error: "already working on it" });
+  creating.add(name);
+  try {
+    const step = await ownerJoinStep({ name, ownerId: user, ownerAccount: acct.account, ownerKey: acct.key, rules, usdPerNgn: 1 / 1350 }, (s) => console.log(s));
+    res.json({ step: step.step, bytes: step.bytes, summary: step.summary, payer: acct.account, ...(step.agent ? { agent: publicView(step.agent) } : {}) });
+  } catch (e) {
+    if (e instanceof RegistryError) return void res.status(e.status).json({ error: e.message });
+    console.error(`owner join ${name} failed: ${(e as Error).message}`);
     res.status(502).json({ error: "the network refused a step: try again (nothing is created twice)" });
   } finally {
     creating.delete(name);
