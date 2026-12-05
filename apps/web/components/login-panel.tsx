@@ -31,25 +31,6 @@ const primary =
 const secondary =
   "inline-flex h-12 w-full items-center justify-center gap-2.5 rounded-[10px] border line bg-surface text-[15px] font-medium text-ink transition-[border-color,transform] hover:border-ink/20 active:scale-[0.98] disabled:cursor-default disabled:opacity-60";
 
-function Tabs({ mode, next }: { mode: AuthMode; next: string }) {
-  const tab = (m: AuthMode, label: string) => (
-    <Link
-      href={loginHref(m, next)}
-      replace
-      aria-current={mode === m ? "page" : undefined}
-      className={`flex h-9 flex-1 items-center justify-center rounded-[8px] text-[14px] transition-colors ${mode === m ? "bg-surface font-medium text-ink shadow-[0_1px_2px_rgb(21_22_26/0.08)]" : "text-ink-2 hover:text-ink"}`}
-    >
-      {label}
-    </Link>
-  );
-  return (
-    <nav aria-label="Sign in or create an account" className="flex gap-1 rounded-[10px] bg-sunk p-1">
-      {tab("signin", "Sign in")}
-      {tab("signup", "Create account")}
-    </nav>
-  );
-}
-
 function GoogleIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
@@ -85,10 +66,7 @@ export function LoginPanel({ appId, next, signout, mode }: { appId: string | nul
   if (!appId) {
     return (
       <div>
-        <Tabs mode={mode} next={next} />
-        <div className="mt-8">
-          <Heading title={COPY[mode].title} sub="Sign-in is off on this deployment." />
-        </div>
+        <Heading title={COPY[mode].title} sub="Sign-in is off on this deployment." />
         <Link href={next} className={`mt-7 ${primary}`}>
           Open the demo
         </Link>
@@ -113,7 +91,7 @@ export function LoginPanel({ appId, next, signout, mode }: { appId: string | nul
 function explain(e: unknown, mode: AuthMode): string {
   const m = e instanceof Error ? e.message : String(e ?? "");
   if (/cancel|closed|exited/i.test(m)) return "";
-  if (mode === "signin" && /(not|no)[ _](allowed|exist|found)|sign[ _]?up|account/i.test(m)) return "No account for that yet. Create an account instead.";
+  if (mode === "signin" && /(not|no)[ _](allowed|exist|found)|sign[ _]?up|account/i.test(m)) return "No account for that yet.";
   if (/code/i.test(m)) return "That code didn't work. Check it, or send a new one.";
   return mode === "signin" ? "Sign-in failed. Try again." : "Couldn't create the account. Try again.";
 }
@@ -270,10 +248,7 @@ function PrivyLogin({ next, signout, mode }: { next: string; signout: boolean; m
   const c = COPY[mode];
   return (
     <div>
-      <Tabs mode={mode} next={next} />
-      <div className="mt-8">
-        <Heading title={c.title} sub={c.sub} />
-      </div>
+      <Heading title={c.title} sub={c.sub} />
       <form onSubmit={sendCode} noValidate className="mt-7">
         <label htmlFor="email" className="text-[13px] font-medium text-ink-2">
           Email
