@@ -15,6 +15,7 @@ export const AGENT_NAME = /^[a-z0-9](?:[a-z0-9-]{1,22}[a-z0-9])$/;
 export interface AgentRules {
   budgetNGN: number;
   approvalThresholdUSD: string;
+  bidPremiumPct?: number;
   load: { baseKwh: number; jobs: { id: string; kWh: number; hours: number; earliest: number; deadline: number }[] };
 }
 export interface AgentPublic {

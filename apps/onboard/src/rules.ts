@@ -35,5 +35,6 @@ export function parseRules(v: unknown): AgentRules {
     budgetNGN: int(r.budgetNGN, 500, 50_000, "daily budget (NGN)"),
     approvalThresholdUSD: num(r.approvalThresholdUSD, 0.05, 10, "approval threshold (USD)").toFixed(2),
     load: { baseKwh: num(load.baseKwh, 0.1, 1000, "base load (kWh per hour)"), jobs },
+    ...(r.bidPremiumPct !== undefined ? { bidPremiumPct: int(r.bidPremiumPct, 0, 50, "bid over the asking price (%)") } : {}),
   };
 }

@@ -11,6 +11,8 @@ export interface AgentRules {
   load: { baseKwh: number; jobs: { id: string; kWh: number; hours: number; earliest: number; deadline: number }[] };
   /** The weakest meter data it buys: vendor-read meters only, also self-reported, or also simulated (test money). */
   minTrust?: "vendor" | "self" | "simulated";
+  /** How far over the asking price it bids when several buyers want the same certificate (0-50 %). */
+  bidPremiumPct?: number;
 }
 
 export interface BuyerContext {

@@ -209,6 +209,8 @@ export const market = {
   scarceMultiplier: 1.25,
   offerTtlHours: 24,
   saleValidSeconds: 120, // posted sale bytes expire 120 s after their valid start
+  bidWindowSeconds: 30, // a spot certificate goes to the highest bid within 30 s of its first bid
+  defaultBidPremiumPct: 10, // a signed-up buyer bids up to 10 % over the asking price unless its rules say otherwise
   supplyMaxHours: 48,
 };
 

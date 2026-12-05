@@ -38,6 +38,7 @@ import {
   vaultId,
   currentBuyer,
   plantSeller,
+  market,
 } from "@cleanhour/hedera";
 import { bundleId, liveOffers, MarketReader, postMarket, type Offer, type SupplyHour } from "@cleanhour/market";
 import { dailyRate, explain, loadSpend, ngnToUsdUnits } from "@cleanhour/paid";
@@ -121,6 +122,8 @@ export class Buyer {
   readonly sellerOf = (plant: string) => (cfg.storage[plant] ? this.battery! : (plantSeller(plant) ?? this.seller));
   /** The weakest meter data this buyer accepts (its rule, else the network's default). */
   readonly minTrust = currentBuyer()?.rules.minTrust ?? cfg.minTrust;
+  /** Bid over the asking price (signed-up buyers compete; the fleet's own buyer bids the asking price). */
+  readonly bidPremiumPct = currentBuyer() ? Math.max(0, Math.min(50, currentBuyer()!.rules.bidPremiumPct ?? market.defaultBidPremiumPct)) : 0;
   readonly budgetNGN: number;
   readonly load: LoadModel = (currentBuyer()?.rules.load ?? cfg.buyerLoad) as LoadModel;
   /** Above this a buy waits for the owner's wallet. Signed-up agents set their own. */
@@ -458,10 +461,13 @@ export class Buyer {
 
   private async spot(day: string, hour: string, t: { serials: number[]; seller: string; buyer: string; priceUnits: bigint; ref: string }, offers: Offer[], kWh: number, why: string): Promise<string> {
     const payer = this.treasuryId;
+    // Sealed bid: the asking price plus this buyer's premium. The seller sells to the highest bid in its window.
+    const askUnits = t.priceUnits;
+    t = { ...t, priceUnits: (askUnits * BigInt(100 + this.bidPremiumPct) + 99n) / 100n };
     const offerIds = offers.map((o) => o.offerId);
     const base: StoredBuy = { day, hour, status: "accepted", priceUnits: t.priceUnits.toString(), offerIds, serials: t.serials, kWh, plants: [...new Set(offers.map((o) => o.plant))] };
     this.setBuy(t.ref, base);
-    const { seq } = await postMarket(this.buyer, { v: 1, type: "accept", bundle: t.ref, offerIds, mode: "spot", buyer: t.buyer, payer });
+    const { seq } = await postMarket(this.buyer, { v: 1, type: "accept", bundle: t.ref, offerIds, mode: "spot", buyer: t.buyer, payer, bidUSD: usd(t.priceUnits) });
     const reply = await this.reader.waitFor(
       (r) => (r.seq > seq && (r.msg.type === "sale" || r.msg.type === "decline") && r.msg.bundle === t.ref && (r.msg.type === "decline" || Date.parse(r.msg.validUntil) > Date.now() + 10_000) ? r.msg : undefined),
       90,
@@ -476,7 +482,7 @@ export class Buyer {
     }
     if (reply.type !== "sale") return "failed";
     try {
-      const tx = await acceptSale(Buffer.from(reply.bytes, "base64"), { ...t, payer }, { hour, why, day, offerIds });
+      const tx = await acceptSale(Buffer.from(reply.bytes, "base64"), { ...t, payer }, { hour, why, day, offerIds, askUSD: usd(askUnits), bidUSD: usd(t.priceUnits) });
       this.update(day, (x) => {
         x.purchases = (BigInt(x.purchases) + t.priceUnits).toString();
       });

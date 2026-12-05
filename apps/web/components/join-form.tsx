@@ -26,6 +26,7 @@ function JoinFormInner({ net }: { net: "testnet" | "mainnet" }) {
   const [budget, setBudget] = useState("3000");
   const [base, setBase] = useState("0.3");
   const [threshold, setThreshold] = useState("0.50");
+  const [premium, setPremium] = useState("10");
   const [jobs, setJobs] = useState<Job[]>([]);
   const [invite, setInvite] = useState("");
   const [approver, setApprover] = useState<"hedera" | "privy" | null>(null);
@@ -50,6 +51,7 @@ function JoinFormInner({ net }: { net: "testnet" | "mainnet" }) {
       const rules = {
         budgetNGN: Number(budget),
         approvalThresholdUSD: threshold,
+        bidPremiumPct: Number(premium),
         load: { baseKwh: Number(base), jobs: jobs.map((j) => ({ id: j.id, kWh: Number(j.kWh), hours: Number(j.hours), earliest: Number(j.earliest), deadline: Number(j.deadline) })) },
       };
       await w.call("join/buyer", useHedera ? { invite, name, rules, approver: "hedera", wallet: w.linked!.address } : { invite, name, rules, signature });
@@ -66,6 +68,7 @@ function JoinFormInner({ net }: { net: "testnet" | "mainnet" }) {
     const rules = {
       budgetNGN: Number(budget),
       approvalThresholdUSD: threshold,
+      bidPremiumPct: Number(premium),
       load: { baseKwh: Number(base), jobs: jobs.map((j) => ({ id: j.id, kWh: Number(j.kWh), hours: Number(j.hours), earliest: Number(j.earliest), deadline: Number(j.deadline) })) },
     };
     const body = { invite, name, rules, wallet: w.linked.address };
@@ -115,6 +118,11 @@ function JoinFormInner({ net }: { net: "testnet" | "mainnet" }) {
               <small>Any buy above this waits for your one-click approval.</small>
             </label>
           </div>
+          <label className="field">
+            Bid up to (% over the asking price)
+            <input inputMode="numeric" value={premium} onChange={(e) => setPremium(e.target.value.replace(/\D/g, "").slice(0, 2))} required />
+            <small>When other buyers want the same certificate, the highest bid wins it. 0 = never pay more than asked; at most 50.</small>
+          </label>
         </section>
 
         <section className="panel grid gap-4 p-5 md:p-6">

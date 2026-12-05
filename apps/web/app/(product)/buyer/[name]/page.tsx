@@ -162,6 +162,9 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
             <IdRow icon={<PenLine size={14} strokeWidth={1.6} />} k="Asks you above">
               {a.rules.approvalThresholdUSD} USD
             </IdRow>
+            <IdRow icon={<Coins size={14} strokeWidth={1.6} />} k="Bids up to">
+              {a.rules.bidPremiumPct ?? 10}% over the asking price when buyers compete
+            </IdRow>
             <IdRow icon={<Leaf size={14} strokeWidth={1.6} />} k="Base load">
               {a.rules.load.baseKwh} kWh every hour
             </IdRow>

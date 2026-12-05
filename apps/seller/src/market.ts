@@ -175,6 +175,29 @@ export function promisedElsewhere(mb: MarketBook, offerId: string, bundle: strin
   return null;
 }
 
+export interface BidView {
+  seq: number;
+  at: string; // consensus time of the accept
+  bundle: string;
+  offerIds: string[];
+  askUnits: bigint; // what my offers in it ask
+  bidUnits: bigint; // what the buyer bids for them (= ask when no bid)
+}
+
+/**
+ * Sealed-bid window for one spot accept against every other unhandled accept that wants any of the same
+ * certificates: wait until `windowSec` after the first of them, then the highest bid (relative to its asking price)
+ * wins, the earliest on a tie. Pure.
+ */
+export function auction(me: BidView, all: BidView[], now: Date, windowSec: number): { kind: "wait" } | { kind: "win" } | { kind: "lose"; to: BidView } {
+  const group = all.filter((x) => x.seq === me.seq || x.offerIds.some((id) => me.offerIds.includes(id)));
+  const first = Math.min(...group.map((x) => Date.parse(x.at)));
+  if (now.getTime() - first < windowSec * 1000) return { kind: "wait" };
+  const score = (x: BidView) => (x.askUnits > 0n ? (x.bidUnits * 1_000_000n) / x.askUnits : 0n);
+  const best = [...group].sort((a, b) => (score(b) > score(a) ? 1 : score(b) < score(a) ? -1 : a.seq - b.seq))[0];
+  return best.seq === me.seq ? { kind: "win" } : { kind: "lose", to: best };
+}
+
 async function decline(mb: MarketBook, bundle: string, reason: string, log: (s: string) => void, side: Side) {
   await postMarket(party(side), { v: 1, type: "decline", bundle, reason });
   mb.sales[bundle] = { ...(mb.sales[bundle] ?? {}), status: "declined", reason };
@@ -206,6 +229,12 @@ async function handleAccept(mb: MarketBook, a: Accept, log: (s: string) => void,
 
   if (a.mode === "spot") {
     if (prior?.status === "signed" && prior.validUntil && Date.parse(prior.validUntil) > Date.now()) return "ignored: signed bytes still valid";
+    // The winning bid is the price (never below what the offers ask).
+    if (a.bidUSD !== undefined) {
+      const bid = toUnits(a.bidUSD);
+      if (bid < price) return decline(mb, a.bundle, `bid ${a.bidUSD} USD is below the asking price ${fromUnits(price)} USD`, log, side);
+      price = bid;
+    }
     // Bytes are frozen for one node and valid 120 s; the buyer's legs still need the buyer's signature.
     const bytes = await offerSale({ serials, seller: me.id.toString(), buyer: a.buyer, payer: a.payer, priceUnits: price, ref: a.bundle }, me);
     const tx = Transaction.fromBytes(bytes);
@@ -234,8 +263,24 @@ export async function handleAccepts(reader: MarketReader, log = console.log, sid
   await reader.poll();
   const mb = loadMarketBook(side);
   let n = 0;
+  // Unhandled spot accepts for my offers, as bids (the auction compares them).
+  const askOf = (ids: string[]) => ids.reduce((t, id) => t + BigInt(Object.values(mb.offers).find((o) => o.offerId === id)?.priceUnits ?? "0"), 0n);
+  const bids: BidView[] = reader.all
+    .filter((r): r is typeof r & { msg: Accept } => r.msg.type === "accept" && r.msg.mode === "spot" && r.from !== side && !mb.handled[r.seq] && askOf(r.msg.offerIds) > 0n)
+    .map((r) => ({ seq: r.seq, at: r.at, bundle: r.msg.bundle, offerIds: r.msg.offerIds, askUnits: askOf(r.msg.offerIds), bidUnits: r.msg.bidUSD ? toUnits(r.msg.bidUSD) : askOf(r.msg.offerIds) }));
   for (const r of reader.all) {
     if (r.msg.type !== "accept" || r.from === side || mb.handled[r.seq]) continue;
+    const me = bids.find((b) => b.seq === r.seq);
+    if (me) {
+      const d = auction(me, bids, new Date(), market.bidWindowSeconds);
+      if (d.kind === "wait") continue; // the window is still open: decided on a later poll
+      if (d.kind === "lose") {
+        mb.handled[r.seq] = await decline(mb, r.msg.bundle, `outbid: ${fromUnits(d.to.bidUnits)} USD beat this bid of ${fromUnits(me.bidUnits)} USD for the same certificate`, log, side);
+        saveMarketBook(mb, side);
+        n++;
+        continue;
+      }
+    }
     try {
       mb.handled[r.seq] = await handleAccept(mb, r.msg, log, side);
     } catch (e) {

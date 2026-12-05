@@ -28,6 +28,8 @@ export interface Accept {
   buyer: string;
   payer: string; // spot: the treasury whose allowance pays; schedule: the vault
   scheduleId?: string;
+  /** Spot only: the buyer's bid for the whole bundle (>= the asking price). The highest bid in the window wins. */
+  bidUSD?: string;
 }
 export interface Sale {
   v: 1;
@@ -129,7 +131,8 @@ export function parseMarket(text: string, payer: string | undefined, parties: Pa
       if (!Array.isArray(ids) || ids.length < 1 || ids.length > hts.maxNftTransfersPerTx || new Set(ids).size !== ids.length) return null;
       if (!ids.every((x) => str(x, 80) && OFFER_ID.test(x))) return null;
       if (m.bundle !== bundleId(ids as string[])) return null;
-      return { v: 1, type, bundle: m.bundle as string, offerIds: ids as string[], mode: m.mode, buyer: m.buyer, payer: m.payer, ...(m.mode === "schedule" ? { scheduleId: m.scheduleId as string } : {}) };
+      if (m.bidUSD !== undefined && (m.mode !== "spot" || !str(m.bidUSD, 20) || !/^\d{1,6}(\.\d{1,6})?$/.test(m.bidUSD))) return null;
+      return { v: 1, type, bundle: m.bundle as string, offerIds: ids as string[], mode: m.mode, buyer: m.buyer, payer: m.payer, ...(m.mode === "schedule" ? { scheduleId: m.scheduleId as string } : {}), ...(typeof m.bidUSD === "string" ? { bidUSD: m.bidUSD } : {}) };
     }
     case "sale":
       if (!str(m.bytes, 6000) || !/^[A-Za-z0-9+/=]+$/.test(m.bytes) || !str(m.validUntil, 30) || !ISO.test(m.validUntil)) return null;
