@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { getData } from "@/lib/data";
 import { privyAppId } from "@/lib/auth";
 import { SIMULATED_NOTE } from "@/lib/config";
@@ -6,16 +7,18 @@ import { Mark } from "./mark";
 import { AccountMenu } from "./account-menu";
 import { Dock, SideNav } from "./nav";
 import { NetToggle } from "./net-toggle";
+import { SideFrame, SideToggle } from "./side-frame";
 import { SourcePill } from "./source-pill";
 import { ThemeToggle } from "./theme-toggle";
 import { EnsName } from "./ui";
 import { NET_INFO } from "@/lib/network";
+import { SIDE_COOKIE } from "@/lib/side";
 
-function Brand({ compact = false }: { compact?: boolean }) {
+function Brand({ compact = false, rail = false }: { compact?: boolean; rail?: boolean }) {
   return (
     <Link href="/app" className="flex items-center gap-2.5" aria-label="Cleanhour, overview">
       <Mark size={28} />
-      <span className={`text-[16px] font-medium ${compact ? "hidden sm:inline" : ""}`}>Cleanhour</span>
+      <span className={`text-[16px] font-medium ${compact ? "hidden sm:inline" : ""} ${rail ? "group-data-[side=closed]/side:hidden" : ""}`}>Cleanhour</span>
     </Link>
   );
 }
@@ -28,6 +31,7 @@ export async function Shell({ children }: { children: React.ReactNode }) {
   const data = await getData();
   const waiting = data.days.flatMap((d) => d.hours).filter((h) => h.state === "waiting").length;
   const signIn = privyAppId() !== null;
+  const closed = (await cookies()).get(SIDE_COOKIE)?.value === "closed";
   const net = data.network ?? "testnet";
   const account = {
     mirror: NET_INFO[net].mirror,
@@ -39,23 +43,24 @@ export async function Shell({ children }: { children: React.ReactNode }) {
   return (
     <>
       <div className="mx-auto max-w-[1440px] md:p-4 lg:p-6">
-        <div className="min-h-dvh bg-paper md:min-h-0 md:rounded-[var(--radius-window)] md:border md:border-ink/[0.06] lg:grid lg:min-h-[calc(100dvh-3rem)] lg:grid-cols-[240px_minmax(0,1fr)]">
-          <aside className="hidden border-r line bg-sunk/50 lg:block lg:rounded-l-[var(--radius-window)]">
-            <div className="sticky top-6 flex h-[calc(100dvh-3rem)] flex-col px-4 pt-5 pb-4">
-              <div className="px-2.5 pb-6">
-                <Brand />
+        <SideFrame closed={closed}>
+          <aside id="sidebar" className="hidden min-w-0 border-r line bg-sunk/50 lg:block lg:rounded-l-[var(--radius-window)]">
+            <div className="sticky top-6 flex h-[calc(100dvh-3rem)] flex-col px-4 pt-5 pb-4 group-data-[side=closed]/side:px-3">
+              <div className="flex items-center justify-between gap-2 pb-6 pl-2.5 group-data-[side=closed]/side:flex-col group-data-[side=closed]/side:gap-4 group-data-[side=closed]/side:pl-0">
+                <Brand rail />
+                <SideToggle />
               </div>
               <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1">
                 <SideNav waiting={waiting} />
               </div>
               <div className="grid gap-2.5 pt-4">
                 {data.source === "sample" ? (
-                  <span className="px-2.5">
+                  <span className="px-2.5 group-data-[side=closed]/side:hidden">
                     <SourcePill source={data.source} />
                   </span>
                 ) : null}
-                <div className="flex items-center gap-2">
-                  <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 group-data-[side=closed]/side:justify-center">
+                  <div className="min-w-0 flex-1 group-data-[side=closed]/side:hidden">
                     <NetToggle net={net} wide />
                   </div>
                   <ThemeToggle />
@@ -92,7 +97,7 @@ export async function Shell({ children }: { children: React.ReactNode }) {
               </Link>
             </footer>
           </div>
-        </div>
+        </SideFrame>
       </div>
       <Dock waiting={waiting} />
     </>
