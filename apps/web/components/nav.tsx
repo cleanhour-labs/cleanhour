@@ -2,83 +2,73 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { ChevronDown, LayoutGrid, Leaf, ScrollText, ShoppingBasket, SlidersHorizontal, Sun } from "lucide-react";
+import { LayoutGrid, Leaf, ScrollText, ShoppingBasket, SlidersHorizontal, Sun } from "lucide-react";
 
-/** The main areas, always visible. */
-export const AREAS = [
-  { href: "/app", label: "Overview" },
-  { href: "/hours", label: "Hours" },
-  { href: "/market", label: "Market" },
-  { href: "/buyer", label: "Buyers" },
-  { href: "/seller", label: "Sellers" },
-  { href: "/certificates", label: "Certificates" },
-] as const;
-
-/** Detail and operator views, one click away under "More". */
-export const MORE = [
-  { href: "/plants", label: "Plants", note: "every plant's readings" },
-  { href: "/decisions", label: "Decisions", note: "why each hour was bought or not" },
-  { href: "/controls", label: "Controls", note: "budget, caps, signatures" },
-  { href: "/audit", label: "Audit", note: "every agent's audit trail" },
-  { href: "/docs", label: "Connect a meter", note: "Deye, push, Enode" },
+/** The areas, grouped by what each is for. Overview stands alone at the top. */
+export const GROUPS = [
+  { label: null, areas: [{ href: "/app", label: "Overview" }] },
+  {
+    label: "Energy",
+    areas: [
+      { href: "/hours", label: "Hours" },
+      { href: "/market", label: "Market" },
+      { href: "/certificates", label: "Certificates" },
+      { href: "/plants", label: "Plants" },
+      { href: "/docs", label: "Connect a meter" },
+    ],
+  },
+  {
+    label: "Agents",
+    areas: [
+      { href: "/buyer", label: "Buyers" },
+      { href: "/seller", label: "Sellers" },
+    ],
+  },
+  {
+    label: "Oversight",
+    areas: [
+      { href: "/decisions", label: "Decisions" },
+      { href: "/controls", label: "Controls" },
+      { href: "/audit", label: "Audit" },
+    ],
+  },
 ] as const;
 
 const isActive = (path: string, href: string) => path === href || path.startsWith(`${href}/`);
 
-export function Tabs({ waiting }: { waiting: number }) {
+/** Desktop: the areas as a grouped list in the sidebar. */
+export function SideNav({ waiting }: { waiting: number }) {
   const path = usePathname();
-  const [open, setOpen] = useState(false);
-  const moreOn = MORE.some((m) => isActive(path, m.href));
-  const current = MORE.find((m) => isActive(path, m.href));
-  useEffect(() => setOpen(false), [path]);
   return (
-    <nav aria-label="Areas" className="hidden lg:block">
-      <ul className="flex items-center gap-1">
-        {AREAS.map((a) => {
-          const on = isActive(path, a.href);
-          return (
-            <li key={a.href}>
-              <Link
-                href={a.href}
-                aria-current={on ? "page" : undefined}
-                className={`flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[14px] transition-[background-color,color,box-shadow] ${on ? "nav-on font-medium" : "text-ink-2 hover:bg-sunk hover:text-ink"}`}
-              >
-                {a.label}
-              </Link>
-            </li>
-          );
-        })}
-        <li className="relative" onMouseLeave={() => setOpen(false)}>
-          <button
-            type="button"
-            aria-expanded={open}
-            onClick={() => setOpen((o) => !o)}
-            className={`flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[14px] transition-[background-color,color,box-shadow] ${moreOn ? "nav-on font-medium" : "text-ink-2 hover:bg-sunk hover:text-ink"}`}
-          >
-            {current ? current.label : "More"}
-            {waiting > 0 ? <span className={`num grid h-[18px] min-w-[18px] place-items-center rounded-full px-1 text-[11px] ${moreOn ? "bg-white/25 text-white" : "bg-coral text-white"}`}>{waiting}</span> : null}
-            <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
-          </button>
-          {open ? (
-            <div className="absolute top-full left-0 z-40 pt-2">
-              <ul className="w-64 rounded-[14px] border line bg-surface p-1.5 shadow-[0_16px_40px_-16px_rgba(0,0,0,0.4)]">
-                {MORE.map((m) => (
-                  <li key={m.href}>
-                    <Link href={m.href} className={`flex items-center justify-between rounded-[10px] px-3 py-2 text-[14px] transition-colors hover:bg-paper ${isActive(path, m.href) ? "text-ink" : "text-ink-2"}`}>
-                      <span className="grid">
-                        <span>{m.label}</span>
-                        <span className="text-[11px] text-muted">{m.note}</span>
+    <nav aria-label="Areas" className="grid gap-4">
+      {GROUPS.map((g) => (
+        <div key={g.label ?? "top"} className="grid gap-0.5">
+          {g.label ? <span className="px-2.5 pb-1 text-[12px] text-muted">{g.label}</span> : null}
+          <ul className="grid gap-0.5">
+            {g.areas.map((a) => {
+              const on = isActive(path, a.href);
+              return (
+                <li key={a.href}>
+                  <Link
+                    href={a.href}
+                    aria-current={on ? "page" : undefined}
+                    className={`flex h-9 items-center gap-2 rounded-[8px] border px-2.5 text-[14px] transition-[background-color,color,border-color] ${
+                      on ? "border-ink/[0.08] bg-surface font-medium text-ink" : "border-transparent text-ink-2 hover:bg-ink/[0.04] hover:text-ink"
+                    }`}
+                  >
+                    <span className="flex-1">{a.label}</span>
+                    {a.href === "/controls" && waiting > 0 ? (
+                      <span className="num grid h-[18px] min-w-[18px] place-items-center rounded-full bg-coral px-1 text-[11px] text-white" aria-label={`${waiting} waiting`}>
+                        {waiting}
                       </span>
-                      {m.href === "/controls" && waiting > 0 ? <span className="num grid h-[18px] min-w-[18px] place-items-center rounded-full bg-coral px-1 text-[11px] text-white">{waiting}</span> : null}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ) : null}
-        </li>
-      </ul>
+                    ) : null}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </nav>
   );
 }
