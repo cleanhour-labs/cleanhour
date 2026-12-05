@@ -285,18 +285,24 @@ export class Buyer {
 
   /** Bought but not yet retired (a resumed run), and large buys the human has signed: retire, mark the hour clean. */
   private async settleSchedules(day: string) {
+    // Today and yesterday: a large buy approved after its day ended (the owner signed late) still gets retired.
+    const yesterday = new Date(Date.parse(`${day}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
     for (const [bundle, b] of Object.entries(loadBook().buys)) {
-      if (b.day !== day) continue;
+      if (b.day !== day && b.day !== yesterday) continue;
       if (b.status === "bought") {
         this.log(`    retiring ${b.serials.length} cert(s) bought earlier for ${b.hour}`);
-        await this.retireBundle(day, bundle, b);
+        await this.retireBundle(b.day, bundle, b);
         continue;
       }
       if (b.status !== "scheduled" || !b.scheduleId) continue;
       const s = await scheduleStatus(b.scheduleId).catch(() => null);
       if (!s?.executed) continue;
       this.log(`    schedule ${b.scheduleId} executed after the human signed: retiring ${b.serials.length} cert(s) for ${b.hour}`);
-      await this.retireBundle(day, bundle, b);
+      // A wallet (one-click Approve on the website) signs outside this process: record it like the CLI does.
+      // Same event id as `pnpm approve-buy`, so readers keep one entry when both happened.
+      const executedTx = s.scheduledTxId?.replace(/\?scheduled$/, "") ?? null;
+      await this.audit("schedule.approved", `approved:${b.scheduleId}`, { scheduleId: b.scheduleId, tx: executedTx, scheduled: true, by: loadState().approver ? `wallet ${loadState().approver}` : "human", executedAt: s.executed });
+      await this.retireBundle(b.day, bundle, b);
     }
   }
 

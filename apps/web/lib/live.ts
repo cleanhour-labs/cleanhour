@@ -496,7 +496,10 @@ export function buildLive(input: LiveInput): DataSet {
     .map(({ topic, seq, at, agent, type, data }) => ({ topic, seq, at, agent, type, data }))
     .sort((a, b) => a.at.localeCompare(b.at) || a.seq - b.seq);
 
-  return { source: "testnet", asOf: now.toISOString(), nowHour, days, audit, certificates, ids };
+  // Who approves large buys: the latest vault.approver entry the buyer wrote (a wallet such as HashPack).
+  const va = byType(buyerEvents, "vault.approver").at(-1);
+  const approver = va && id(va.data.vault) && id(va.data.approver) ? { vault: va.data.vault as string, wallet: va.data.approver as string } : undefined;
+  return { source: "testnet", asOf: now.toISOString(), nowHour, days, audit, certificates, ids, ...(approver ? { approver } : {}) };
 }
 
 /** Consensus seconds from which to read: one day before the window, so late posts for its first day count. */

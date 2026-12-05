@@ -26,6 +26,7 @@
     "gov:approve": "tsx scripts/gov-approve.ts",
     "gov:switch": "tsx scripts/gov-switch.ts",
     "gov:revoke": "tsx scripts/gov-revoke.ts",
+    "vault:wallet": "tsx scripts/vault-wallet.ts",
     "approve-buy": "tsx scripts/approve.ts",
     "retire-held": "tsx scripts/retire-held.ts",
     "testnet:fresh": "tsx scripts/testnet-fresh.ts",

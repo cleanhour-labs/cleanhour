@@ -17,3 +17,4 @@ export * from "./preflight.ts";
 export * from "./agentkit.ts";
 export * from "./storage.ts";
 export * from "./swap.ts";
+export * from "./wallet-vault.ts";

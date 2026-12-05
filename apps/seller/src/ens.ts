@@ -20,7 +20,7 @@ export function updateLastReadings(hour: string, log = console.log) {
     const prev = inFlight.get(plant) ?? Promise.resolve();
     const next = prev
       .then(() => writeLastReading(st, plant, { hour, kWh: r.kWh, seq: r.seq }, () => undefined))
-      .then(() => log(`    ens ${plant}.${st.label}.eth last-reading = ${hour} ${r.kWh} kWh (seq ${r.seq})`))
+      .then(() => log(`    ens ${plant}.${st.prefix ? `${st.prefix}.` : ""}${st.label}.eth last-reading = ${hour} ${r.kWh} kWh (seq ${r.seq})`))
       .catch((e) => log(`    ens last-reading ${plant} failed (retried next hour): ${why(e)}`));
     inFlight.set(plant, next);
   }

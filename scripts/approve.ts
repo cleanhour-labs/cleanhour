@@ -20,6 +20,7 @@ try {
   if (!found) throw new OfferMismatch(`schedule ${id} is not a purchase the buyer agent recorded: not signing`);
   const [bundle, b] = found;
   const st = loadState();
+  if (st.approver) throw new OfferMismatch(`large buys now need the wallet ${st.approver}: approve on the website (Controls), not with the .env key`);
   const status = await scheduleStatus(id);
   if (status.executed) {
     console.log(`already executed at ${status.executed}: nothing to sign ${link.schedule(id)}`);

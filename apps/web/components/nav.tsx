@@ -6,6 +6,8 @@ import { Grid3x3, LayoutGrid, ListChecks, ScrollText, SlidersHorizontal } from "
 
 export const AREAS = [
   { href: "/app", label: "Overview" },
+  { href: "/buyer", label: "Buyer" },
+  { href: "/seller", label: "Seller" },
   { href: "/hours", label: "Hours" },
   { href: "/plants", label: "Plants" },
   { href: "/decisions", label: "Decisions" },

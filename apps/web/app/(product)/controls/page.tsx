@@ -6,6 +6,7 @@ import { allHours, kwh, price, today, usd } from "@/lib/view";
 import { CircleCheck, Clock, Hourglass, PenLine, Radio, Wallet } from "lucide-react";
 import { LedgerId, PageTitle, Panel } from "@/components/ui";
 import { CopyCode } from "@/components/copy-code";
+import { Approvals } from "@/components/approvals";
 
 export const metadata: Metadata = { title: "Controls" };
 
@@ -29,36 +30,7 @@ export default async function ControlsPage() {
       <PageTitle title="Controls" sub={dayLong(day.date)} />
 
       <Panel className="enter" title="Awaiting your signature" action={<span className="num text-[12px] text-muted">{waiting.length}</span>}>
-        {waiting.length ? (
-          <ul className="space-y-3">
-            {waiting.map((h) =>
-              h.decision.kind === "waiting" ? (
-                <li key={h.id} className="waiting-card grid gap-4 rounded-[12px] py-4 pr-4 pl-5 md:grid-cols-[1fr_minmax(0,340px)] md:items-center">
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-2.5 text-[15px] font-medium">
-                      <span className="waiting-pulse grid size-6 place-items-center rounded-full text-green" aria-hidden="true">
-                        <Hourglass size={14} strokeWidth={1.8} />
-                      </span>
-                      {dayShort(h.date)}, {hh(h.lagos)}:00 · {h.decision.plant}
-                      <span className="rounded-full bg-green-wash px-2 py-0.5 text-[11px] font-normal text-green">1 of 2 signed</span>
-                    </p>
-                    <p className="num mt-1 text-[12px] text-ink-2">
-                      {kwh(h.decision.kWh)} kWh · {price(h.decision.priceUSD)} USD · schedule <LedgerId id={h.decision.scheduleId} kind="schedule" live={live} />
-                    </p>
-                  </div>
-                  <div>
-                    <p className="mb-1.5 text-[12px] text-muted">Sign with the vault key, from the operator console</p>
-                    <CopyCode text={`pnpm approve-buy ${h.decision.scheduleId}`} />
-                  </div>
-                </li>
-              ) : null,
-            )}
-          </ul>
-        ) : (
-          <p className="flex items-center gap-2 text-[14px] text-muted">
-            <CircleCheck size={16} strokeWidth={1.6} className="text-green" aria-hidden="true" /> Nothing to sign
-          </p>
-        )}
+        <Approvals data={data} />
       </Panel>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1.4fr_1fr]">

@@ -15,6 +15,10 @@ export interface State {
   treasurySeedTx?: string;
   sellerSeedTx?: string;
   batterySeedTx?: string;
+  /** The wallet (e.g. HashPack) whose key is the vault's second key: it approves large buys. */
+  approver?: string;
+  /** Earlier vaults, newest last (kept so old schedules still resolve). */
+  previousVaults?: string[];
 }
 
 export interface LedgerEntry {

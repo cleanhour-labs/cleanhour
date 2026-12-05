@@ -590,3 +590,44 @@
     display: none;
   }
 }
+
+@layer components {
+  /* One-click approval: the one ink-on-green action on the page. */
+  .approve-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 44px;
+    padding: 0 18px;
+    border-radius: 12px;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: 14px;
+    font-weight: 500;
+    box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--green) 80%, transparent), 0 6px 18px -8px color-mix(in srgb, var(--ink) 60%, transparent);
+    transition: transform 120ms, opacity 120ms;
+  }
+  .approve-btn:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+  .approve-btn:active:not(:disabled) {
+    transform: translateY(0) scale(0.98);
+  }
+  .approve-btn:disabled {
+    opacity: 0.7;
+    cursor: progress;
+  }
+  .approve-done {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 44px;
+    padding: 0 16px;
+    border-radius: 12px;
+    background: var(--green-wash);
+    color: var(--green);
+    font-size: 14px;
+    font-weight: 500;
+  }
+}

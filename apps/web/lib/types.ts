@@ -149,6 +149,8 @@ export interface DataSet {
   audit: AuditEntry[];
   certificates: Certificate[];
   ids: Ids | null; // null for sample data: sample ids must never link to HashScan
+  /** The wallet whose signature large buys need, and the vault it co-owns with the buyer agent (vault.approver). */
+  approver?: { vault: string; wallet: string };
   /** The network the visitor chose. With sample data it is still the one asked for, so the switch stays put. */
   network?: "testnet" | "mainnet";
   /** Set when the network was asked for but could not be read, so the screens say why they show sample data. */
