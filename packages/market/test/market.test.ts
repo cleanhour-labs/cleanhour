@@ -130,3 +130,15 @@ describe("supply query limits (checked before payment)", () => {
     [{ zone: "NG-LAGOS", from: "x", to: "y" }, /bad hour/],
   ])("refuses %j", (q, err) => expect(parseSupplyQuery(q, "NG-LAGOS", 48, now)).toMatch(err));
 });
+
+describe("bundle ids: one per buyer", () => {
+  it("two buyers bidding for the same certificates get different bundles; each parses", () => {
+    const ids = ["roof-lagos:2026-12-05T11Z:400:r1"];
+    const a = bundleId(ids, "0.0.100");
+    const b = bundleId(ids, "0.0.200");
+    expect(a).not.toBe(b);
+    const msg = (bundle: string, buyer: string) => JSON.stringify({ v: 1, type: "accept", bundle, offerIds: ids, mode: "spot", buyer, payer: buyer, bidUSD: "0.0039" });
+    expect(parseMarket(msg(a, "0.0.100"), "0.0.100", { buyer: ["0.0.100", "0.0.200"] })).not.toBeNull();
+    expect(parseMarket(msg(a, "0.0.200"), "0.0.200", { buyer: ["0.0.100", "0.0.200"] })).toBeNull(); // someone else's bundle id
+  });
+});

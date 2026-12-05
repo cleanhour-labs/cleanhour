@@ -77,7 +77,12 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 export const offerId = (plant: string, hour: string, serial: number, rev = 1) => `${plant}:${hour}:${serial}:r${rev}`;
 export const offerRev = (id: string) => Number(id.split(":r").at(-1));
 /** Deterministic bundle id: same offers → same id (so a retry is recognisable). */
-export const bundleId = (offerIds: string[]) => `b${createHash("sha256").update([...offerIds].sort().join("|")).digest("hex").slice(0, 16)}`;
+/**
+ * A purchase's id: the certificates plus the buyer, so two buyers bidding for the same certificate never share a
+ * bundle (each gets its own sale or "outbid"). Without a buyer: the older id, still accepted for old messages.
+ */
+export const bundleId = (offerIds: string[], buyer?: string) =>
+  `b${createHash("sha256").update([...offerIds].sort().join("|") + (buyer ? `#${buyer}` : "")).digest("hex").slice(0, 16)}`;
 const BUNDLE = /^b[0-9a-f]{16}$/;
 
 const str = (x: unknown, max = 200): x is string => typeof x === "string" && x.length <= max;
@@ -130,7 +135,7 @@ export function parseMarket(text: string, payer: string | undefined, parties: Pa
       const ids = m.offerIds;
       if (!Array.isArray(ids) || ids.length < 1 || ids.length > hts.maxNftTransfersPerTx || new Set(ids).size !== ids.length) return null;
       if (!ids.every((x) => str(x, 80) && OFFER_ID.test(x))) return null;
-      if (m.bundle !== bundleId(ids as string[])) return null;
+      if (m.bundle !== bundleId(ids as string[], m.buyer) && m.bundle !== bundleId(ids as string[])) return null;
       if (m.bidUSD !== undefined && (m.mode !== "spot" || !str(m.bidUSD, 20) || !/^\d{1,6}(\.\d{1,6})?$/.test(m.bidUSD))) return null;
       return { v: 1, type, bundle: m.bundle as string, offerIds: ids as string[], mode: m.mode, buyer: m.buyer, payer: m.payer, ...(m.mode === "schedule" ? { scheduleId: m.scheduleId as string } : {}), ...(typeof m.bidUSD === "string" ? { bidUSD: m.bidUSD } : {}) };
     }

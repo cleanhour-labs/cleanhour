@@ -119,9 +119,9 @@ function JoinFormInner({ net }: { net: "testnet" | "mainnet" }) {
             </label>
           </div>
           <label className="field">
-            Bid up to (% over the asking price)
+            Most it may bid (% over the asking price)
             <input inputMode="numeric" value={premium} onChange={(e) => setPremium(e.target.value.replace(/\D/g, "").slice(0, 2))} required />
-            <small>When other buyers want the same certificate, the highest bid wins it. 0 = never pay more than asked; at most 50.</small>
+            <small>It pays the asking price unless buyers have been competing; then it bids just enough to win, never more than the hour is worth to you. 0 = never pay more than asked; at most 50.</small>
           </label>
         </section>
 

@@ -48,6 +48,7 @@ import { chooseTargets, cleanHours, coverSet, loadProfile, placeJobs, type Chunk
 import { forecastSupply, type PlantInfo } from "./forecast.ts";
 import { liveDeps, verifyOffer, type Verdict } from "./verify.ts";
 import { baseline } from "./baseline.ts";
+import { decideBid, marketMemory, type MarketRecord } from "./bidding.ts";
 import { simulateDay } from "./counterfactual.ts";
 
 interface StoredDay {
@@ -122,7 +123,7 @@ export class Buyer {
   readonly sellerOf = (plant: string) => (cfg.storage[plant] ? this.battery! : (plantSeller(plant) ?? this.seller));
   /** The weakest meter data this buyer accepts (its rule, else the network's default). */
   readonly minTrust = currentBuyer()?.rules.minTrust ?? cfg.minTrust;
-  /** Bid over the asking price (signed-up buyers compete; the fleet's own buyer bids the asking price). */
+  /** The most over the asking price it may bid (its owner's cap; the fleet's own buyer always bids the asking price). */
   readonly bidPremiumPct = currentBuyer() ? Math.max(0, Math.min(50, currentBuyer()!.rules.bidPremiumPct ?? market.defaultBidPremiumPct)) : 0;
   readonly budgetNGN: number;
   readonly load: LoadModel = (currentBuyer()?.rules.load ?? cfg.buyerLoad) as LoadModel;
@@ -432,14 +433,19 @@ export class Buyer {
           why = `covering ${loads[i]} kWh costs ${usd(units)} USD (needs approval) and one large buy already waits for the human: dirty`;
         } else {
           const groups = [...bySeller.entries()].map(([seller, os]) => ({ seller, serials: os.map((o) => o.serial), priceUnits: price(os) }));
-          action = await this.large(day, hour, { groups, buyer: this.buyer.id.toString(), priceUnits: units, ref: bundleId(offers.map((o) => o.offerId)) }, offers, kWh, why);
+          action = await this.large(day, hour, { groups, buyer: this.buyer.id.toString(), priceUnits: units, ref: bundleId(offers.map((o) => o.offerId), this.buyer.id.toString()) }, offers, kWh, why);
         }
       } else {
         // Under the threshold: one spot transfer per seller.
         action = "spot";
+        const pickedKeys = new Set(picks.map((p) => p.key));
+        const pace = remaining(toDay(loadBook().days[day])) / BigInt(Math.max(1, dayHours.length - i));
         for (const [seller, os] of bySeller) {
-          const t = { serials: os.map((o) => o.serial), seller, buyer: this.buyer.id.toString(), priceUnits: price(os), ref: bundleId(os.map((o) => o.offerId)) };
-          const got = await this.spot(day, hour, t, os, os.reduce((a, o) => a + Number(o.kWh), 0), why);
+          const t = { serials: os.map((o) => o.serial), seller, buyer: this.buyer.id.toString(), priceUnits: price(os), ref: bundleId(os.map((o) => o.offerId), this.buyer.id.toString()) };
+          // What losing these would cost: the cheapest cover of the same kWh from the certificates I didn't pick.
+          const groupKwh = os.reduce((a, o) => a + Number(o.kWh), 0);
+          const fallback = coverSet(groupKwh, actual.filter((c) => !pickedKeys.has(c.key)));
+          const got = await this.spot(day, hour, t, os, groupKwh, why, { jobHour: jobHours.has(i), fallbackUnits: fallback ? fallback.units : null, paceUnits: pace });
           if (got !== "spot") action = got === "lost" ? "lost" : "failed";
         }
         // Another buyer's accept came first: try once more with the next-best certificates (the lost ones are excluded).
@@ -459,11 +465,31 @@ export class Buyer {
     await this.bookEntry(day, hour, action, { loadKwh: h.load, boughtKwh: h.boughtKwh, clean: h.clean, why });
   }
 
-  private async spot(day: string, hour: string, t: { serials: number[]; seller: string; buyer: string; priceUnits: bigint; ref: string }, offers: Offer[], kWh: number, why: string): Promise<string> {
+  private async spot(
+    day: string,
+    hour: string,
+    t: { serials: number[]; seller: string; buyer: string; priceUnits: bigint; ref: string },
+    offers: Offer[],
+    kWh: number,
+    why: string,
+    ctx: { jobHour: boolean; fallbackUnits: bigint | null; paceUnits: bigint } = { jobHour: false, fallbackUnits: null, paceUnits: t.priceUnits },
+  ): Promise<string> {
     const payer = this.treasuryId;
-    // Sealed bid: the asking price plus this buyer's premium. The seller sells to the highest bid in its window.
+    // Sealed bid, decided in code from what this certificate is worth to me and what it has taken to win lately
+    // (bidding.ts). The seller sells to the highest bid in its window.
     const askUnits = t.priceUnits;
-    t = { ...t, priceUnits: (askUnits * BigInt(100 + this.bidPremiumPct) + 99n) / 100n };
+    const memory = marketMemory(this.marketRecords(), new Date(), 24, new Set(Object.keys(loadBook().buys)));
+    const d = decideBid({ askUnits, capPct: this.bidPremiumPct, jobHour: ctx.jobHour, fallbackUnits: ctx.fallbackUnits, paceUnits: ctx.paceUnits, memory });
+    t = { ...t, priceUnits: d.bidUnits };
+    if (currentBuyer()) {
+      await this.audit("bid", `bid:${t.ref}`, { day, hour, bundle: t.ref, offerIds: offers.map((o) => o.offerId), askUSD: usd(askUnits), bidUSD: usd(d.bidUnits), valueUSD: usd(d.valueUnits), premiumPct: d.premiumPct, fallbackUSD: ctx.fallbackUnits === null ? null : usd(ctx.fallbackUnits), jobHour: ctx.jobHour, contests24h: memory.contests, winningPremiumPct: memory.winningPremiumPct, lastOutbidPct: memory.lastOutbidPct ?? null, why: d.why });
+      this.log(`    bid ${usd(d.bidUnits)} USD (${d.premiumPct}% over asking ${usd(askUnits)}; worth up to ${usd(d.valueUnits)}): ${d.why}`);
+      // Contested bids get a plain-English explanation (LLM over x402; data only, at most 3 a day).
+      if (d.premiumPct > 0 && (this.explained.get(day) ?? 0) < 3) {
+        this.explained.set(day, (this.explained.get(day) ?? 0) + 1);
+        await this.explainClose(day, `Bid ${usd(d.bidUnits)} USD for certificates asking ${usd(askUnits)} USD (${d.premiumPct}% more) for the ${lagosHour(hour)} Lagos hour. Worth up to ${usd(d.valueUnits)} USD to this buyer. Reasons: ${d.why}.`);
+      }
+    }
     const offerIds = offers.map((o) => o.offerId);
     const base: StoredBuy = { day, hour, status: "accepted", priceUnits: t.priceUnits.toString(), offerIds, serials: t.serials, kWh, plants: [...new Set(offers.map((o) => o.plant))] };
     this.setBuy(t.ref, base);
@@ -536,6 +562,20 @@ export class Buyer {
     const book = loadBook();
     book.buys[bundle] = b;
     saveBook(book);
+  }
+
+  private explained = new Map<string, number>(); // day -> contested bids explained
+
+  /** The public market topic as records for the bidding memory (offers, bids, sales, declines). */
+  private marketRecords(): MarketRecord[] {
+    return this.reader.all.map((r): MarketRecord => {
+      const m = r.msg;
+      if (m.type === "offer") return { at: r.at, kind: "offer", offerId: m.offerId, askUnits: toUnits(m.priceUSD) };
+      if (m.type === "accept") return { at: r.at, kind: "accept", bundle: m.bundle, offerIds: m.offerIds, ...(m.bidUSD ? { bidUnits: toUnits(m.bidUSD) } : {}) };
+      if (m.type === "sale") return { at: r.at, kind: "sale", bundle: m.bundle };
+      if (m.type === "decline") return { at: r.at, kind: "decline", bundle: m.bundle, reason: m.reason };
+      return { at: r.at, kind: "decline" };
+    });
   }
 
   private async explainClose(day: string, facts: string) {
