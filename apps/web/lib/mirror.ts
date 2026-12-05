@@ -70,3 +70,24 @@ export async function nftNow(net: Net, collection: string, serial: number): Prom
   if (!n) return null;
   return { owner: typeof n.account_id === "string" && TOPIC.test(n.account_id) ? n.account_id : "", deleted: n.deleted === true };
 }
+
+/** A certificate straight from the ledger (for plants the dashboard's feed doesn't cover): its metadata
+ * "<plant>:<hour>:<kWh>kWh:<meterSeq>.<chunk>" parsed strictly, and when it was minted. */
+export async function nftCertificate(net: Net, collection: string, serial: number) {
+  if (!TOPIC.test(collection) || !Number.isInteger(serial) || serial < 1) return null;
+  const n = await get<{ metadata?: string; created_timestamp?: string; deleted?: boolean; account_id?: string | null }>(net, `/api/v1/tokens/${collection}/nfts/${serial}`);
+  if (!n?.metadata) return null;
+  const md = Buffer.from(n.metadata, "base64").toString("utf8");
+  const m = /^([a-z0-9-]{1,32}):(\d{4}-\d{2}-\d{2}T\d{2}Z):(\d{1,7}\.\d{3})kWh:(\d{1,12})(?:\.\d+)?$/.exec(md);
+  if (!m) return null;
+  const [s, ns = "0"] = String(n.created_timestamp ?? "0").split(".");
+  return {
+    serial,
+    plant: m[1],
+    hour: m[2],
+    kWh: Number(m[3]),
+    meterSeq: Number(m[4]),
+    readAt: new Date(Number(s) * 1000 + Math.floor(Number(ns.padEnd(9, "0").slice(0, 9)) / 1e6)).toISOString(),
+    mintTx: "",
+  };
+}

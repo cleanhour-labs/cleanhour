@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { auction, bestSoFar, promisedElsewhere, type BidView } from "../src/market.ts";
+import { auction, bestSoFar, lostReason, promisedElsewhere, type BidView } from "../src/market.ts";
 
 describe("pricing input: best certified hour so far", () => {
   const day = ["2026-12-02T23Z", "2026-12-03T00Z", "2026-12-03T05Z", "2026-12-03T06Z"];
@@ -56,5 +56,13 @@ describe("sealed bids: the highest bid in the window wins", () => {
     expect(auction(a, [a, c], now, 30).kind).toBe("win");
     const other = bid(13, "2026-12-05T12:10:01Z", 9_000n, ["wind-sim:2026-12-05T11Z:401:r1"]);
     expect(auction(a, [a, other], now, 30).kind).toBe("win");
+  });
+});
+
+describe("a losing buyer is told why, in its terms", () => {
+  it("outbid, tied (the earlier bid wins), or no bid to compare", () => {
+    expect(lostReason("3908", "0.003439")).toMatch(/^outbid: 0.003908 USD beat this bid of 0.003439/);
+    expect(lostReason("2679", "0.002679")).toMatch(/tied at 0.002679 USD .* earlier bid wins/);
+    expect(lostReason(undefined, "0.002679")).toMatch(/came first/);
   });
 });

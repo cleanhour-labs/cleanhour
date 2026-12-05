@@ -30,7 +30,7 @@ import { loadBook } from "./book.ts";
 
 export interface MarketBook {
   offers: Record<string, { offerId: string; plant: string; hour: string; kWh: string; priceUnits: string; seq: number; expiry: string }>; // by serial
-  sales: Record<string, { status: "signed" | "sold" | "cosigned" | "declined"; validUntil?: string; scheduleId?: string; reason?: string; offerIds?: string[] }>; // by bundle
+  sales: Record<string, { status: "signed" | "sold" | "cosigned" | "declined"; validUntil?: string; scheduleId?: string; reason?: string; offerIds?: string[]; priceUnits?: string }>; // by bundle
   sold?: Record<string, string>; // offerId -> new owner
   handled: Record<string, string>; // accept seq -> outcome
 }
@@ -198,6 +198,16 @@ export function auction(me: BidView, all: BidView[], now: Date, windowSec: numbe
   return best.seq === me.seq ? { kind: "win" } : { kind: "lose", to: best };
 }
 
+/** Why a buyer lost a certificate to another accept, in its terms. Pure. */
+export function lostReason(winnerUnits: string | undefined, myBidUSD: string | undefined): string {
+  if (!winnerUnits || !myBidUSD) return "another buyer's accept for this certificate came first";
+  const win = BigInt(winnerUnits);
+  const mine = toUnits(myBidUSD);
+  if (win > mine) return `outbid: ${fromUnits(win)} USD beat this bid of ${myBidUSD} USD for the same certificate`;
+  if (win === mine) return `tied at ${myBidUSD} USD with another buyer's bid; the earlier bid wins`;
+  return `another buyer's accept at ${fromUnits(win)} USD was settled before this higher bid arrived in the window`;
+}
+
 async function decline(mb: MarketBook, bundle: string, reason: string, log: (s: string) => void, side: Side) {
   await postMarket(party(side), { v: 1, type: "decline", bundle, reason });
   mb.sales[bundle] = { ...(mb.sales[bundle] ?? {}), status: "declined", reason };
@@ -220,7 +230,7 @@ async function handleAccept(mb: MarketBook, a: Accept, log: (s: string) => void,
     if (Date.parse(o.expiry) <= Date.now()) return decline(mb, a.bundle, `offer ${id} expired`, log, side);
     if (mb.sold?.[id]) return decline(mb, a.bundle, `offer ${id} already sold`, log, side);
     const other = promisedElsewhere(mb, id, a.bundle);
-    if (other) return decline(mb, a.bundle, `offer ${id} already went to an earlier accept (${other})`, log, side);
+    if (other) return decline(mb, a.bundle, lostReason(mb.sales[other]?.priceUnits, a.bidUSD), log, side);
     const n = await mirror.nft(collection(), Number(serialStr));
     if (n?.owner !== me.id.toString() || n.deleted) return decline(mb, a.bundle, `certificate ${serialStr} no longer held`, log, side);
     serials.push(Number(serialStr));
@@ -240,7 +250,7 @@ async function handleAccept(mb: MarketBook, a: Accept, log: (s: string) => void,
     const tx = Transaction.fromBytes(bytes);
     const validUntil = new Date(tx.transactionId!.validStart!.toDate().getTime() + market.saleValidSeconds * 1000).toISOString();
     await postMarket(me, { v: 1, type: "sale", bundle: a.bundle, bytes: Buffer.from(bytes).toString("base64"), validUntil });
-    mb.sales[a.bundle] = { status: "signed", validUntil, offerIds: mine };
+    mb.sales[a.bundle] = { status: "signed", validUntil, offerIds: mine, priceUnits: price.toString() };
     log(`    ${side} signed sale ${a.bundle}: ${serials.length} cert(s), ${fromUnits(price)} USD, valid until ${validUntil.slice(11, 19)}Z`);
     return "signed";
   }

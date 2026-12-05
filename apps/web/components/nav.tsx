@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Grid3x3, LayoutGrid, ListChecks, ScrollText, SlidersHorizontal } from "lucide-react";
+import { LayoutGrid, Leaf, ScrollText, ShoppingBasket, SlidersHorizontal, Sun } from "lucide-react";
 
 /** The areas, grouped by what each is for. Overview stands alone at the top. */
 export const GROUPS = [
@@ -11,15 +11,17 @@ export const GROUPS = [
     label: "Energy",
     areas: [
       { href: "/hours", label: "Hours" },
-      { href: "/plants", label: "Plants" },
+      { href: "/market", label: "Market" },
       { href: "/certificates", label: "Certificates" },
+      { href: "/plants", label: "Plants" },
+      { href: "/docs", label: "Connect a meter" },
     ],
   },
   {
     label: "Agents",
     areas: [
-      { href: "/buyer", label: "Buyer" },
-      { href: "/seller", label: "Seller" },
+      { href: "/buyer", label: "Buyers" },
+      { href: "/seller", label: "Sellers" },
     ],
   },
   {
@@ -73,8 +75,9 @@ export function SideNav({ waiting }: { waiting: number }) {
 
 const DOCK = [
   { href: "/app", label: "Overview", Icon: LayoutGrid },
-  { href: "/hours", label: "Hours", Icon: Grid3x3 },
-  { href: "/decisions", label: "Decisions", Icon: ListChecks },
+  { href: "/market", label: "Market", Icon: ShoppingBasket },
+  { href: "/buyer", label: "Buyers", Icon: Leaf },
+  { href: "/seller", label: "Sellers", Icon: Sun },
   { href: "/controls", label: "Controls", Icon: SlidersHorizontal },
   { href: "/audit", label: "Audit", Icon: ScrollText },
 ] as const;

@@ -83,7 +83,20 @@ function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, plac
     };
   }, [open]);
 
-  if (!ready || !authenticated || !w) return null;
+  if (!ready) return null;
+  if (!authenticated || !w)
+    return (
+      <Link
+        href="/login"
+        className={
+          place === "side"
+            ? "flex h-10 w-full items-center justify-center rounded-[10px] border line bg-surface text-[14px] text-ink transition-colors hover:border-ink/15"
+            : "text-[13px] text-ink-2 transition-colors hover:text-ink"
+        }
+      >
+        Sign in
+      </Link>
+    );
   const how = w.walletClientType && w.walletClientType !== "privy" ? `${w.walletClientType} wallet` : "Privy wallet";
   const status = bal === null ? "Reading balance" : bal === "none" ? `No ${netLabel} account yet` : (bal.account ?? "");
   const copy = async () => {

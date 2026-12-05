@@ -2,16 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { getData } from "@/lib/data";
-import { PLANTS, plantByName } from "@/lib/config";
+import { plantByName } from "@/lib/config";
 import { dayShort, hh, lagosOf } from "@/lib/time";
 import { kwh, price } from "@/lib/view";
 import type { Certificate } from "@/lib/types";
 import { Filters, PageTitle, Pager, PlantTag, pageOf } from "@/components/ui";
 import { CertSearch } from "@/components/cert-search";
-import { PlantCell, type PlantSummary } from "@/components/plant-cell";
-import { STORAGE } from "@/lib/config";
+import { PlantCell } from "@/components/plant-cell";
 import { getNet } from "@/lib/data";
-import { TRUST, fetchPlants } from "@/lib/plants";
+import { plantSummaries } from "@/lib/plant-summaries";
 
 export const metadata: Metadata = { title: "Certificates" };
 
@@ -39,12 +38,7 @@ export default async function CertificatesPage({ searchParams }: { searchParams:
   const q = (sp.q ?? "").trim().slice(0, 40);
   const view: View = VIEWS.some((x) => x.id === sp.view) ? (sp.view as View) : "bought";
   const data = await getData();
-  // A short summary per plant for the hover card, and where its page is (fleet plants vs plants people added).
-  const summaries = new Map<string, PlantSummary>();
-  for (const p of PLANTS) summaries.set(p.name, { name: p.name, href: `/plants/${p.name}`, tech: p.tech, capacityKw: p.capacityKw, place: p.place, label: p.simulated ? "simulated from real weather" : "real meter (Deye inverter)" });
-  summaries.set(STORAGE.name, { name: STORAGE.name, href: "/plants", tech: "battery", capacityKw: STORAGE.maxKw, place: STORAGE.place, label: "simulated storage", note: `${STORAGE.capacityKwh} kWh, sells only what it really holds` });
-  for (const p of (await fetchPlants(await getNet()).catch(() => null)) ?? [])
-    summaries.set(p.name, { name: p.name, href: `/seller/${p.name}`, tech: p.spec.tech, capacityKw: p.spec.capacityKw, place: p.spec.place, label: TRUST[p.meter.source].label, note: "added by its owner" });
+  const summaries = await plantSummaries(await getNet());
   const all = [...data.certificates].reverse();
   const list = all.filter(inView(view)).filter((c) => matches(c, q));
   const pages = Math.max(1, Math.ceil(list.length / PER));
