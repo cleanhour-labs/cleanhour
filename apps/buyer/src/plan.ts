@@ -45,7 +45,12 @@ export function coverSet(load: number, chunks: Chunk[]): { picks: Chunk[]; units
       kWh -= c.kWh;
     }
   }
-  return { picks, units: picks.reduce((a, c) => a + c.units, 0n), kWh };
+  // A small load: one certificate that covers it alone may cost less in total than the greedy mix (which prefers
+  // big chunks on equal price per kWh). Take the cheapest single cover when it is cheaper.
+  const cost = picks.reduce((a, c) => a + c.units, 0n);
+  const single = chunks.filter((c) => c.kWh + 1e-9 >= load).sort((a, b) => Number(a.units - b.units) || a.kWh - b.kWh || a.key.localeCompare(b.key))[0];
+  if (single && single.units < cost) return { picks: [single], units: single.units, kWh: single.kWh };
+  return { picks, units: cost, kWh };
 }
 
 /** Load per hour index for a placement (job id → start index). */

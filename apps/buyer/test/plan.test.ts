@@ -72,3 +72,14 @@ describe("job hours first, and only executable large buys", () => {
   });
   it("no supply is labelled as such", () => expect(chooseTargets([100], [[]], 1_000_000n)[0].dirtyBy).toBe("no-supply"));
 });
+
+describe("small loads buy small certificates", () => {
+  it("a 0.5 kWh household takes a 2.7 kWh rooftop certificate, not 100 kWh at the same price per kWh", () => {
+    const u = (kWh: number) => BigInt(Math.round(kWh * 3000)); // 3 USD/MWh in 6-decimal units
+    const c = coverSet(0.5, [
+      { key: "big", plant: "solar-sim", kWh: 100, units: u(100) },
+      { key: "roof", plant: "probe-plant", kWh: 2.692, units: u(2.692) },
+    ])!;
+    expect(c.picks.map((p) => p.key)).toEqual(["roof"]);
+  });
+});

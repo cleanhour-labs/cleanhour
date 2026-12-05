@@ -3,7 +3,9 @@
 // seller agent, meter topic and ENS name; it reads, gets certified and sells every hour from then on.
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Check, Sun, Wind } from "lucide-react";
+import Link from "next/link";
+import { ArrowUpRight, Check, Sun, Wind } from "lucide-react";
+import { EnodeMark } from "@/components/enode-mark";
 import { NeedsPrivy } from "@/components/privy-root";
 import { usePrivyWallet } from "@/lib/privy-wallet";
 
@@ -111,13 +113,26 @@ function PlantFormInner({ net, shareAccount }: { net: "testnet" | "mainnet"; sha
               </span>
             </label>
           ))}
+          <div className="flex cursor-not-allowed gap-3 rounded-[12px] border border-dashed line p-4 opacity-70" aria-disabled="true">
+            <input type="radio" disabled className="mt-1" />
+            <span className="grid gap-1">
+              <span className="flex items-center gap-2 text-[14px]">
+                Connect your inverter with <EnodeMark className="h-4 text-ink" />
+                <span className="rounded-full bg-paper px-2 py-0.5 text-[11px] text-muted">coming soon</span>
+              </span>
+              <span className="block text-[12px] text-muted">One sign-in for most inverter brands, read-only, nothing to share. We are waiting for developer access.</span>
+            </span>
+          </div>
           {source === "deye" ? (
             <div className="grid gap-3 rounded-[12px] border line p-4">
               <p className="text-[13px] text-ink-2">
-                1. In the Deye Cloud app, open your station and share it (view only) with {shareAccount ? <span className="num">{shareAccount}</span> : "the Cleanhour Deye account (ask us for it)"}.
+                1. In Deye Cloud, share your station (view only) with {shareAccount ? <span className="num rounded-[6px] bg-surface px-1.5 py-0.5 text-ink">{shareAccount}</span> : <span className="text-coral-text">our Deye account, which is being set up</span>}.
                 <br />
-                2. Enter the station id the app shows.
+                2. Enter the station id Deye Cloud shows.
               </p>
+              <Link href="/docs#deye" target="_blank" className="inline-flex w-fit items-center gap-1 text-[13px] text-ink-2 underline decoration-ink/20 underline-offset-4 hover:text-ink">
+                How to set up Deye <ArrowUpRight size={13} />
+              </Link>
               <label className="field">
                 Deye station id
                 <input inputMode="numeric" value={station} onChange={(e) => setStation(e.target.value.replace(/\D/g, "").slice(0, 12))} required />

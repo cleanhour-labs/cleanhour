@@ -50,7 +50,10 @@ export async function Shell({ children }: { children: React.ReactNode }) {
               `Read from Hedera ${data.source}. `
             )}
             {data.source === "mainnet" ? "Mainnet moves real USDC in small, capped amounts. " : null}
-            {SIMULATED_NOTE}
+            {SIMULATED_NOTE}{" "}
+            <Link href="/docs" className="underline decoration-ink/20 underline-offset-2 hover:text-ink">
+              Connect a meter
+            </Link>
           </footer>
         </div>
       </div>
