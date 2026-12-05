@@ -8,6 +8,8 @@ import { NetToggle } from "./net-toggle";
 import { SourcePill } from "./source-pill";
 import { ThemeToggle } from "./theme-toggle";
 import { EnsName } from "./ui";
+import { WalletChip } from "./wallet-chip";
+import { NET_INFO } from "@/lib/network";
 
 /** The product frame: a paper window on the sunk page, one quiet tab row, the source on the right. */
 export async function Shell({ children }: { children: React.ReactNode }) {
@@ -30,6 +32,13 @@ export async function Shell({ children }: { children: React.ReactNode }) {
               </span>
               <NetToggle net={data.network ?? "testnet"} />
               <ThemeToggle />
+              {signIn ? (
+                <WalletChip
+                  mirror={NET_INFO[data.network ?? "testnet"].mirror}
+                  usdToken={data.ids?.usdToken ?? null}
+                  usdLabel={(data.network ?? "testnet") === "mainnet" ? "USDC" : "test USD"}
+                />
+              ) : null}
               {signIn ? (
                 <Link href="/login?signout=1" className="text-[13px] text-ink-2 transition-colors hover:text-ink">
                   Sign out
