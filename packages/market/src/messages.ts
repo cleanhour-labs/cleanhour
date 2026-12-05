@@ -60,8 +60,10 @@ export const SENDER: Record<MarketMsg["type"], Sender[]> = {
   decline: ["seller", "battery"],
 };
 /** The role whose account paid for a message, if it's one of ours. */
-export const roleOf = (payer: string | undefined, parties: Partial<Record<Sender, string>>): Sender | undefined =>
-  (Object.entries(parties) as [Sender, string | undefined][]).find(([, acct]) => acct && acct === payer)?.[0];
+/** Our agents by role. `buyer` may list several accounts (dc-lagos plus signed-up buyers). */
+export type Parties = Partial<Record<Sender, string | string[]>>;
+export const roleOf = (payer: string | undefined, parties: Parties): Sender | undefined =>
+  (Object.entries(parties) as [Sender, string | string[] | undefined][]).find(([, acct]) => !!payer && (Array.isArray(acct) ? acct.includes(payer) : acct === payer))?.[0];
 
 const ACCOUNT = /^\d+\.\d+\.\d+$/;
 const OFFER_ID = /^[a-z0-9-]{1,32}:\d{4}-\d{2}-\d{2}T\d{2}Z:\d{1,9}:r\d{1,3}$/;
@@ -91,7 +93,7 @@ const isHour = (h: unknown) => {
  * Parse one market message. `payer` is the account the mirror says paid for it; `parties` are our
  * seller and buyer accounts. Returns null for anything malformed or sent by the wrong agent.
  */
-export function parseMarket(text: string, payer: string | undefined, parties: Partial<Record<Sender, string>>): MarketMsg | null {
+export function parseMarket(text: string, payer: string | undefined, parties: Parties): MarketMsg | null {
   if (text.length > 8192) return null;
   let m: Record<string, unknown>;
   try {

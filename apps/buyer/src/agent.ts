@@ -35,6 +35,7 @@ import {
   topUpVault,
   usdToken,
   vaultId,
+  currentAgent,
 } from "@cleanhour/hedera";
 import { bundleId, liveOffers, MarketReader, postMarket, type Offer, type SupplyHour } from "@cleanhour/market";
 import { dailyRate, explain, loadSpend, ngnToUsdUnits } from "@cleanhour/paid";
@@ -85,9 +86,15 @@ interface BuyerBook {
   buys: Record<string, StoredBuy>; // by bundle id
 }
 
-const file = path.join(ROOT, "state", `${cfg.network}-buyer.json`);
-const loadBook = (): BuyerBook => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { days: {}, buys: {} });
+/** dc-lagos keeps state/<net>-buyer.json; a signed-up agent has state/<net>/books/<name>.json. */
+export const bookFile = (name = currentAgent()?.name) =>
+  name ? path.join(ROOT, "state", cfg.network, "books", `${name}.json`) : path.join(ROOT, "state", `${cfg.network}-buyer.json`);
+const loadBook = (): BuyerBook => {
+  const file = bookFile();
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { days: {}, buys: {} };
+};
 function saveBook(b: BuyerBook) {
+  const file = bookFile();
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify(b, null, 2)}\n`);
 }
@@ -106,7 +113,10 @@ export class Buyer {
   /** Who may sell a plant's certificates: storage → the battery, generation → the seller. */
   readonly sellerOf = (plant: string) => (cfg.storage[plant] ? this.battery! : this.seller);
   readonly budgetNGN: number;
-  readonly load: LoadModel = cfg.buyerLoad as LoadModel;
+  readonly load: LoadModel = (currentAgent()?.rules.load ?? cfg.buyerLoad) as LoadModel;
+  /** Above this a buy waits for the owner's wallet. Signed-up agents set their own. */
+  readonly threshold = toUnits(currentAgent()?.rules.approvalThresholdUSD ?? cfg.approvalThresholdUSD);
+  readonly name = currentAgent()?.name ?? "dc-lagos";
   private pay = payingFetch(this.buyer, toUnits(cfg.supplyFeeUSD));
   private ens = new Map<string, Promise<AgentRecord | null>>();
   private verdicts = new Map<string, Verdict>();
@@ -115,7 +125,7 @@ export class Buyer {
     readonly log = console.log,
     opts: { budgetNGN?: number } = {},
   ) {
-    this.budgetNGN = opts.budgetNGN ?? cfg.dailyBudgetNGN;
+    this.budgetNGN = opts.budgetNGN ?? currentAgent()?.rules.budgetNGN ?? cfg.dailyBudgetNGN;
   }
 
   private audit(type: string, id: string, data: Record<string, unknown>) {
@@ -229,7 +239,7 @@ export class Buyer {
       transactionMemo: "buyer float for x402 fees",
     }, this.topic);
     await mirror.waitFor(() => mirror.tokenBalance(this.buyer.id.toString(), tok), (b) => b >= target);
-    await audit(this.topic, this.treasury, "dc-lagos-treasury", "float.topup", `float:${tx}`, { amount: usd(amount), tx });
+    await audit(this.topic, this.treasury, `${this.name}-treasury`, "float.topup", `float:${tx}`, { amount: usd(amount), tx });
     this.log(`  float topped up by ${usd(amount)} USD (${tx})`);
   }
 
@@ -307,7 +317,7 @@ export class Buyer {
   }
 
   private async retireBundle(day: string, bundle: string, b: StoredBuy) {
-    const r = await retireMany(b.serials, `dc-lagos ${b.hour}`);
+    const r = await retireMany(b.serials, `${this.name} ${b.hour}`);
     const book = loadBook();
     book.buys[bundle] = { ...b, status: "retired" };
     const h = book.days[day].hours?.[b.hour];
@@ -349,7 +359,7 @@ export class Buyer {
     // never counts on more large buys than can execute (one waits for the human at a time).
     const jobHours = new Set(loads.map((l, k) => (l > this.load.baseKwh ? k : -1)).filter((k) => k >= 0));
     const waitingNow = Object.values(loadBook().buys).some((b) => b.day === day && b.status === "scheduled");
-    const targets = chooseTargets(loads, supplyMix, remaining(toDay(d)), i, { priority: jobHours, threshold: toUnits(cfg.approvalThresholdUSD), maxLarge: waitingNow ? 0 : 1 });
+    const targets = chooseTargets(loads, supplyMix, remaining(toDay(d)), i, { priority: jobHours, threshold: this.threshold, maxLarge: waitingNow ? 0 : 1 });
     const t = targets[i];
     this.update(day, (x) => {
       x.starts = placement.starts;
@@ -390,7 +400,7 @@ export class Buyer {
       const bySeller = new Map<string, Offer[]>();
       for (const o of offers) bySeller.set(this.sellerOf(o.plant), [...(bySeller.get(this.sellerOf(o.plant)) ?? []), o]);
       const price = (os: Offer[]) => os.reduce((a, o) => a + toUnits(o.priceUSD), 0n);
-      if (units > toUnits(cfg.approvalThresholdUSD)) {
+      if (units > this.threshold) {
         // The approval threshold applies to the hour's whole purchase: one schedule, every seller co-signs its own legs.
         if (largeWaiting) {
           why = `covering ${loads[i]} kWh costs ${usd(units)} USD (needs approval) and one large buy already waits for the human: dirty`;
@@ -559,7 +569,7 @@ export class Buyer {
     const clean = cleanHours(loads, bought);
     const matched = loads.reduce((a, l, k) => a + Math.min(l, bought[k]), 0) / loads.reduce((a, l) => a + l, 0);
     const supplies = dayHours.map((h) => toChunks((d.hours?.[h]?.supply ?? []).map((s, k) => ({ ...s, key: `${h}:${k}`, plant: (s as { plant?: string }).plant ?? "" }))));
-    const base = baseline(loadProfile(this.load, dayHours.length, {}), supplies, BigInt(d.capUnits) - BigInt(d.supplyFees) - BigInt(d.baseCalls), toUnits(cfg.approvalThresholdUSD));
+    const base = baseline(loadProfile(this.load, dayHours.length, {}), supplies, BigInt(d.capUnits) - BigInt(d.supplyFees) - BigInt(d.baseCalls), this.threshold);
     const waiting = Object.values(loadBook().buys).filter((b) => b.day === day && b.status === "scheduled");
     const summary = {
       day,
@@ -577,8 +587,8 @@ export class Buyer {
     if (hadStorage) {
       const budget = BigInt(d.capUnits) - BigInt(d.supplyFees) - BigInt(d.baseCalls);
       const approveEach = dayBuys.some((b) => b.scheduleId) && dayBuys.filter((b) => b.scheduleId).every((b) => b.status === "retired" || b.status === "bought");
-      const withB = simulateDay(this.load, supplies, budget, toUnits(cfg.approvalThresholdUSD), approveEach);
-      const withoutB = simulateDay(this.load, supplies.map((h) => h.filter((c) => !cfg.storage[c.plant])), budget, toUnits(cfg.approvalThresholdUSD), approveEach);
+      const withB = simulateDay(this.load, supplies, budget, this.threshold, approveEach);
+      const withoutB = simulateDay(this.load, supplies.map((h) => h.filter((c) => !cfg.storage[c.plant])), budget, this.threshold, approveEach);
       const covered = dayBuys.filter((b) => (b.plants ?? []).some((p) => cfg.storage[p]) && (b.status === "retired" || b.status === "bought")).map((b) => lagosRange(b.hour));
       storage = { withBattery: withB.clean, withoutBattery: withoutB.clean, approvalsDuringDay: approveEach, hoursCoveredByStorage: covered, budgetNGN: d.budgetNGN ?? cfg.dailyBudgetNGN };
       this.log(`  battery: same day ${withB.clean}/24 with storage vs ${withoutB.clean}/24 without (budget ₦${storage.budgetNGN}, approvals ${approveEach ? "during the day" : "none"}); storage covered ${covered.length ? covered.join(", ") + " Lagos" : "no hour"}`);

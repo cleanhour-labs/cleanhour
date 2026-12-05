@@ -86,7 +86,7 @@ export function parseOfferId(s: unknown): { plant: string; hour: string; serial:
   return m && isSource(m[1]) ? { plant: m[1], hour: m[2], serial: Number(m[3]) } : null;
 }
 
-interface Event {
+export interface Event {
   topic: "buyer" | "issuer" | "seller";
   seq: number;
   at: string;
@@ -95,7 +95,7 @@ interface Event {
   data: Record<string, unknown>;
 }
 
-function parseEvents(topic: Event["topic"], msgs: Msg[], allowed: Set<string>): Event[] {
+export function parseEvents(topic: Event["topic"], msgs: Msg[], allowed: Set<string>): Event[] {
   const seen = new Set<string>();
   const out: Event[] = [];
   for (const m of msgs) {

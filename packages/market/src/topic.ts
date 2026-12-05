@@ -1,10 +1,10 @@
 // Post to / read from the market topic. Reads are incremental (by sequence number) and sender-checked.
 import { TopicMessageSubmitTransaction, TransactionReceiptQuery } from "@hiero-ledger/sdk";
-import { loadState, mirror, type Party } from "@cleanhour/hedera";
+import { currentAgent, envKeyFor, loadState, mirror, type Party } from "@cleanhour/hedera";
 
 type MirrorTopicMessage = mirror.MirrorTopicMessage;
 const b64 = mirror.b64;
-import { parseMarket, roleOf, type MarketMsg, type Sender } from "./messages.ts";
+import { parseMarket, roleOf, type MarketMsg, type Parties, type Sender } from "./messages.ts";
 
 export function marketTopic(): string {
   const t = loadState().topics.market;
@@ -14,6 +14,9 @@ export function marketTopic(): string {
 
 export async function postMarket(by: Party, msg: MarketMsg): Promise<{ seq: number; txId: string }> {
   const tx = new TopicMessageSubmitTransaction().setTopicId(marketTopic()).setMessage(JSON.stringify(msg)).setMaxChunks(8).freezeWith(by.client);
+  // A signed-up agent pays for (and is identified by) its own message; the fleet's buyer key co-signs only as the
+  // market topic's submit key (the topic has no admin key, so its submit key cannot change).
+  if (currentAgent()) await tx.sign(envKeyFor("buyer"));
   try {
     const resp = await tx.execute(by.client);
     const r = await resp.getReceipt(by.client);
@@ -65,7 +68,11 @@ export class MarketReader {
   private pending: MirrorTopicMessage[] = []; // chunks of a message not yet complete
   readonly all: Received[] = [];
   dropped = 0;
-  constructor(private parties: Partial<Record<Sender, string>>) {}
+  constructor(private parties: Parties) {}
+  /** New agents signed up: messages read from now on accept them as senders. */
+  setParties(p: Parties) {
+    this.parties = p;
+  }
 
   async poll(): Promise<Received[]> {
     const fresh = await mirror.topicMessagesAfter(marketTopic(), this.after, 10);

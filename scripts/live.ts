@@ -5,13 +5,13 @@
 // The issuer (pnpm issuer) must be running. Stop with Ctrl+C; restart any time.
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, cfg, closeAll, hourLabel, isComplete, issuerUrl, lagosDate, lagosDayHours, lagosRange, link, loadState } from "@cleanhour/hedera";
-import { MarketReader, marketTopic } from "@cleanhour/market";
+import { MAX_AGENTS, ROOT, agentContext, cfg, closeAll, hourLabel, isComplete, issuerUrl, lagosDate, lagosDayHours, lagosRange, link, listAgents, loadState, withAgent, type AgentContext } from "@cleanhour/hedera";
+import { MarketReader, marketTopic, type Parties } from "@cleanhour/market";
 import { meterBalanceCheck } from "@cleanhour/ens";
 import { processHours, setDishonest } from "../apps/seller/src/issuing.ts";
 import { handleAccepts, postFakeOffer, postOffers, settleSold } from "../apps/seller/src/market.ts";
 import { flushEns, updateLastReadings } from "../apps/seller/src/ens.ts";
-import { Buyer } from "../apps/buyer/src/agent.ts";
+import { Buyer, bookFile } from "../apps/buyer/src/agent.ts";
 import { Battery } from "../apps/battery/src/agent.ts";
 import { takeLock } from "./lock.ts";
 
@@ -20,7 +20,8 @@ setDishonest(dishonest);
 takeLock(`live${dishonest ? " --dishonest" : ""}`);
 
 const st = loadState();
-const parties = { seller: st.accounts.seller!, buyer: st.accounts.buyer!, battery: st.accounts.battery };
+// One object shared by every reader: signed-up buyers are added to parties.buyer as they appear.
+const parties: Parties & { buyer: string[] } = { seller: st.accounts.seller!, buyer: [st.accounts.buyer!], battery: st.accounts.battery };
 const withBattery = process.argv.includes("--battery");
 const budgetArg = process.argv.indexOf("--budget");
 const budgetNGN = budgetArg >= 0 ? Number(process.argv[budgetArg + 1]) : cfg.dailyBudgetNGN;
@@ -30,9 +31,61 @@ if (!(budgetNGN > 0)) {
 }
 console.log(`RUN BUDGET: ₦${budgetNGN}${budgetNGN === cfg.dailyBudgetNGN ? " (default)" : ` (default ₦${cfg.dailyBudgetNGN})`}; battery ${withBattery ? "ON" : "off"}`);
 const sellerReader = new MarketReader(parties);
-const buyer = new Buyer(new MarketReader(parties), console.log, { budgetNGN });
+// --seller-only: readings, certificates and offers, no buyer (mainnet roof minting without buyer spend).
+const sellerOnly = process.argv.includes("--seller-only");
+const buyer = sellerOnly ? null : new Buyer(new MarketReader(parties), console.log, { budgetNGN });
+const doneHours = new Set<string>(); // seller-only: hours finished in this process (each step is idempotent on restart)
+if (sellerOnly) console.log("SELLER ONLY: no buyer this run");
 const battery = withBattery ? new Battery(new MarketReader(parties)) : null;
 const batteryReader = new MarketReader(parties);
+
+// Signed-up buyer agents (registry, testnet). Each runs inside its own agent context; one failing agent is logged
+// and skipped, never stops the market or the others. An agent starts with the hour that ended just before it was
+// created, so a new sign-up buys within a minute (that hour's certificates are still on offer).
+const agents = new Map<string, { ctx: AgentContext; buyer: Buyer; fromHour: string }>();
+async function refreshAgents() {
+  if (sellerOnly) return;
+  for (const r of listAgents().slice(0, MAX_AGENTS)) {
+    if (agents.has(r.name)) continue;
+    try {
+      const ctx = agentContext(r);
+      const b = await withAgent(ctx, async () => new Buyer(new MarketReader(parties), (s: string) => console.log(`[${r.name}] ${s}`)));
+      const fromHour = hourLabel(new Date(Date.parse(r.createdAt) - 3_600_000));
+      agents.set(r.name, { ctx, buyer: b, fromHour });
+      if (!parties.buyer.includes(ctx.accounts.buyer)) parties.buyer.push(ctx.accounts.buyer);
+      log(`agent ${r.name} joined: buyer ${ctx.accounts.buyer}, vault ${ctx.accounts.vault}, from ${fromHour}`);
+    } catch (e) {
+      log(`agent ${r.name} skipped: ${(e as Error).message}`);
+    }
+  }
+}
+const agentStarted = new Set<string>(); // name:day
+const retryAfter = new Map<string, number>(); // name -> ms: a failing agent waits 10 min before its next try
+
+/** Every signed-up agent's step for hour h (after dc-lagos). */
+async function runAgents(day: string, dayHours: string[], h: string) {
+  for (const [name, a] of agents) {
+    if (h < a.fromHour || agentDone(name, day, h) || (retryAfter.get(name) ?? 0) > Date.now()) continue;
+    try {
+      await withAgent(a.ctx, async () => {
+        if (!agentStarted.has(`${name}:${day}`)) {
+          await a.buyer.startDay(day, dayHours);
+          agentStarted.add(`${name}:${day}`);
+        }
+        await a.buyer.step(day, dayHours, h);
+        if (h === dayHours[23]) await a.buyer.endDay(day, dayHours);
+      });
+    } catch (e) {
+      retryAfter.set(name, Date.now() + 10 * 60_000);
+      log(`[${name}] hour ${h} failed (retried in 10 min): ${(e as Error).message}`);
+    }
+  }
+}
+
+function agentDone(name: string, day: string, h: string): boolean {
+  return hourDone(bookFile(name), day, h);
+}
+
 const RUN_AT_MINUTE = 10; // data for the hour is in by then (Deye frames, Open-Meteo, mirror)
 const log = (s: string) => console.log(`${new Date().toISOString().slice(11, 19)}Z ${s}`);
 
@@ -66,7 +119,7 @@ const fakes = new Set<string>(); // Lagos days the dishonest seller already post
 async function ensureDay(day: string) {
   if (started.has(day)) return;
   log(`start of Lagos day ${day}`);
-  await buyer.startDay(day, lagosDayHours(day));
+  await buyer?.startDay(day, lagosDayHours(day));
   await battery?.startDay(day, lagosDayHours(day)).catch((e) => console.log(`battery: plan failed: ${(e as Error).message}`));
   started.add(day);
 }
@@ -82,15 +135,17 @@ async function runHour(h: string) {
   await postOffers([h], dayHours);
   if (dishonest && !fakes.has(day) && (await postFakeOffer(h))) fakes.add(day);
   await battery?.dischargeStep(day, dayHours, h).catch((e) => log(`battery: discharge failed: ${(e as Error).message}`));
-  await buyer.step(day, dayHours, h);
+  if (!hourDone(path.join(ROOT, "state", `${cfg.network}-buyer.json`), day, h)) await buyer?.step(day, dayHours, h);
+  await runAgents(day, dayHours, h);
   await battery?.chargeStep(day, h).catch((e) => log(`battery: charge failed: ${(e as Error).message}`));
   await settleSold();
   if (battery) await settleSold(log, "battery");
   if (h === dayHours[23]) {
     await flushEns();
     log(`end of Lagos day ${day}`);
-    await buyer.endDay(day, dayHours);
+    await buyer?.endDay(day, dayHours);
   }
+  if (sellerOnly) doneHours.add(h);
 }
 
 let busy = false;
@@ -103,6 +158,7 @@ async function tick() {
     const last = hourLabel(new Date(now.getTime() - 3_600_000));
     const day = lagosDate(last);
     const due = lagosDayHours(day).filter((h) => h <= last && isComplete(h, now));
+    await refreshAgents();
     for (const h of due) if (!(await alreadyDone(day, h))) await runHour(h);
   } catch (e) {
     log(`hour failed (retried next tick): ${(e as Error).stack ?? e}`);
@@ -113,9 +169,14 @@ async function tick() {
 
 /** Already handled by the buyer (its book has a final entry for the hour)? Keeps catch-up from repeating work. */
 async function alreadyDone(day: string, h: string): Promise<boolean> {
-  const f = path.join(ROOT, "state", `${cfg.network}-buyer.json`);
-  if (!fs.existsSync(f)) return false;
-  const b = JSON.parse(fs.readFileSync(f, "utf8")) as { days?: Record<string, { hours?: Record<string, { action?: string }> }> };
+  if (sellerOnly) return doneHours.has(h);
+  if (!hourDone(path.join(ROOT, "state", `${cfg.network}-buyer.json`), day, h)) return false;
+  return [...agents].every(([name, a]) => h < a.fromHour || agentDone(name, day, h) || (retryAfter.get(name) ?? 0) > Date.now());
+}
+
+function hourDone(file: string, day: string, h: string): boolean {
+  if (!fs.existsSync(file)) return false;
+  const b = JSON.parse(fs.readFileSync(file, "utf8")) as { days?: Record<string, { hours?: Record<string, { action?: string }> }> };
   const a = b.days?.[day]?.hours?.[h]?.action;
   return !!a && a !== "pending";
 }

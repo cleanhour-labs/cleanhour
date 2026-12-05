@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
 
-/** Sign-in with Privy: email, Google or a wallet. People without a wallet get one made for them, silently. */
+/** Sign-in with Privy: email, Google or a wallet (HashPack too). Everyone also gets a Privy wallet: its key approves
+ * their agent's large buys (it signs the raw Hedera transaction hash, which an outside wallet cannot). */
 export function LoginPanel({ appId, next, signout }: { appId: string | null; next: string; signout: boolean }) {
   if (!appId) {
     return (
@@ -23,7 +24,7 @@ export function LoginPanel({ appId, next, signout }: { appId: string | null; nex
       config={{
         loginMethods: ["email", "google", "wallet"],
         appearance: { theme: "light", accentColor: "#15161a", landingHeader: "Sign in to Cleanhour", showWalletLoginFirst: false },
-        embeddedWallets: { ethereum: { createOnLogin: "users-without-wallets" } },
+        embeddedWallets: { ethereum: { createOnLogin: "all-users" } },
       }}
     >
       <PrivyLogin next={next} signout={signout} />

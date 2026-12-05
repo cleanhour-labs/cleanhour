@@ -1,6 +1,9 @@
 // The buyer's budget: dc-lagos-treasury's allowance to the buyer agent, plus the 2-of-2 vault's balance.
 import { kit, kitAmount } from "./agentkit.ts";
 import { cfg } from "./config.ts";
+import { currentAgent } from "./agent-context.ts";
+
+const who = () => currentAgent()?.name ?? "dc-lagos";
 import { party, usdToken, vaultId } from "./client.ts";
 import { allowance, tokenBalance, waitFor } from "./mirror.ts";
 import { audit } from "./audit.ts";
@@ -20,10 +23,10 @@ export async function setBudget(amountUSD: string): Promise<string> {
     ownerAccountId: treasury.id.toString(),
     spenderAccountId: buyer.id.toString(),
     tokenApprovals: [{ tokenId: usd, amount: kitAmount(units) }],
-    transactionMemo: "dc-lagos daily budget",
+    transactionMemo: `${who()} daily budget`,
   }, auditTopic("buyer"));
   await waitFor(() => allowance(treasury.id.toString(), buyer.id.toString(), usd), (a) => a.granted === units && a.remaining === units);
-  await audit(auditTopic("buyer"), treasury, "dc-lagos-treasury", "budget.set", `budget:${txId}`, { allowance: amountUSD, tx: txId });
+  await audit(auditTopic("buyer"), treasury, `${who()}-treasury`, "budget.set", `budget:${txId}`, { allowance: amountUSD, tx: txId });
   return txId;
 }
 
@@ -40,10 +43,10 @@ export async function topUpVault(minUnits: bigint): Promise<string | null> {
     tokenId: usd,
     senderAccountId: treasury.id.toString(),
     transfers: [{ accountId: vault, amount: kitAmount(amount) }],
-    transactionMemo: "fund dc-lagos vault",
+    transactionMemo: `fund ${who()} vault`,
   }, auditTopic("buyer"));
   await waitFor(() => tokenBalance(vault, usd), (b) => b >= minUnits);
-  await audit(auditTopic("buyer"), treasury, "dc-lagos-treasury", "vault.fund", `vault:${txId}`, { amount: fromUnits(amount), tx: txId });
+  await audit(auditTopic("buyer"), treasury, `${who()}-treasury`, "vault.fund", `vault:${txId}`, { amount: fromUnits(amount), tx: txId });
   return txId;
 }
 

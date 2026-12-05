@@ -34,7 +34,9 @@ export function setDishonest(on: boolean) {
   dishonest = on;
 }
 
-const plants = Object.keys(cfg.plants);
+// CLEANHOUR_PLANTS=roof-lagos limits a run to some plants (mainnet roof-only minting); default all.
+const only = (process.env.CLEANHOUR_PLANTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+const plants = Object.keys(cfg.plants).filter((p) => !only.length || only.includes(p));
 const seller = party("seller");
 const sellerAudit = loadState().topics.audit.seller!;
 const fee = toUnits(cfg.issuanceFeeUSD);

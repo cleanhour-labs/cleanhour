@@ -96,6 +96,7 @@ const NETS = {
       ],
     },
     buyerFloatUSD: "1.00", // buyer-held USD for x402 fees (x402 can't spend an allowance)
+    signupOpen: true, // anyone with the invite code may create a buyer agent (test money only)
     plants: {
       "roof-lagos": roof,
       "solar-sim": { tech: "solar", capacityKw: 2000, simulated: true, ...solarAt },
@@ -139,6 +140,7 @@ const NETS = {
     certChunkKwh: 100,
     supplyFeeUSD: "0.0001",
     dailyBudgetNGN: 3_000,
+    signupOpen: false, // real money: no self-serve agents; the existing fleet only
     // Same load as testnet (not scaled): a job hour (400 kWh = 1.20 USD) must still need the 2-of-2 on mainnet,
     // and the 750 kW solar-sim's sunny hours (~435 kWh) can cover it.
     buyerLoad: {

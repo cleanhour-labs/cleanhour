@@ -46,7 +46,9 @@ export function Feed({ entries, limit = 14 }: { entries: AuditEntry[]; limit?: n
               {dayShort(l.date)} {hh(l.hour)}:{e.at.slice(14, 16)}
             </span>
             <span className={`num w-fit truncate rounded-full px-2 py-0.5 text-[11px] ${typeTone(e.type)}`}>{e.type}</span>
-            <span className="min-w-0 text-ink-2">{summary(e)}</span>
+            <span className="min-w-0 text-ink-2 line-clamp-2" title={summary(e)}>
+              {summary(e)}
+            </span>
           </li>
         );
       })}

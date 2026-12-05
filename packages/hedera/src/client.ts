@@ -1,6 +1,7 @@
 import { AccountId, Client, PrivateKey } from "@hiero-ledger/sdk";
 import { cfg, envKey } from "./config.ts";
 import { loadState, type AgentRole } from "./state.ts";
+import { currentAgent } from "./agent-context.ts";
 
 export interface Party {
   role: string;
@@ -48,18 +49,28 @@ export function operator(): Party {
 }
 
 export function keyFor(role: AgentRole | "human"): PrivateKey {
+  const a = currentAgent();
+  if (a && (role === "buyer" || role === "treasury")) return a.keys[role];
+  if (a && role === "human") throw new Error(`${a.name}: the second vault key is the owner's wallet; it is never on this server`);
+  return envKeyFor(role);
+}
+
+/** The fleet's own key from .env, ignoring any agent context (e.g. the market topic's submit key). */
+export function envKeyFor(role: AgentRole | "human"): PrivateKey {
   return PrivateKey.fromStringDer(need(envKey(role)));
 }
 
 export function party(role: AgentRole): Party {
-  const hit = cache.get(role);
+  const a = currentAgent();
+  const cacheKey = a && (role === "buyer" || role === "treasury") ? `${a.name}:${role}` : role;
+  const hit = cache.get(cacheKey);
   if (hit) return hit;
   const idStr = loadState().accounts[role];
   if (!idStr) throw new Error(`no ${role} account in state (run scripts/setup.ts)`);
   const id = AccountId.fromString(idStr);
   const key = keyFor(role);
   const p = { role, id, key, client: makeClient(id, key) };
-  cache.set(role, p);
+  cache.set(cacheKey, p);
   return p;
 }
 

@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { ROOT, cfg } from "./config.ts";
+import { currentAgent } from "./agent-context.ts";
 
 export type AgentRole = "issuer" | "seller" | "buyer" | "treasury" | "facilitator" | "battery"; // facilitator = our x402 fee payer
 export type AuditOwner = "issuer" | "seller" | "buyer" | "battery";
@@ -43,9 +44,20 @@ function writeJson(file: string, value: unknown) {
 }
 
 export function loadState(): State {
-  return readJson<State>(stateFile) ?? { accounts: {}, topics: { meter: {}, audit: {} }, associated: {} };
+  const s = readJson<State>(stateFile) ?? { accounts: {}, topics: { meter: {}, audit: {} }, associated: {} };
+  const a = currentAgent();
+  if (!a) return s;
+  // A signed-up agent: the shared ids (collection, USD, market, meters, seller) plus its own buyer-side ids.
+  return {
+    ...s,
+    accounts: { ...s.accounts, ...a.accounts },
+    topics: { ...s.topics, audit: { ...s.topics.audit, buyer: a.auditTopic } },
+    approver: `wallet key ${a.approverKey.slice(0, 10)}...`,
+    previousVaults: [],
+  };
 }
 export function saveState(s: State) {
+  if (currentAgent()) throw new Error("saveState inside an agent context would mix that agent's ids into the shared state");
   writeJson(stateFile, s);
 }
 

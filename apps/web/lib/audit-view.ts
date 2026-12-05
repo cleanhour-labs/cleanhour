@@ -37,6 +37,10 @@ export function summary(e: AuditEntry): string {
       return `Schedule ${s("scheduleId")} signed by ${s("by").startsWith("wallet") ? `the owner's ${s("by")}` : "a person"}`;
     case "vault.approver":
       return `Large buys now need the wallet ${s("approver")} (vault ${s("vault")})`;
+    case "float.topup":
+      return `Topped up its fee float with ${usd("amount")}`;
+    case "agent.created":
+      return `Agent ${s("name")} created and funded with ${d.funded && typeof d.funded === "object" ? `${String((d.funded as Record<string, unknown>).usd ?? "")} test USD` : "test USD"}`;
     case "vault.fund":
       return `Vault funded with ${usd("amount")}`;
     case "budget.set":
