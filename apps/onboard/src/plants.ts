@@ -20,10 +20,14 @@ import {
   savePlant,
   toUnits,
   usdToken,
+  agentKey,
+  listAgents,
+  loadAgent,
+  saveAgent,
   type MeterSource,
   type PlantRecord,
 } from "@cleanhour/hedera";
-import { ensurePlantName } from "@cleanhour/ens";
+import { ensureBuyerName, ensurePlantName } from "@cleanhour/ens";
 
 export class PlantError extends Error {
   constructor(
@@ -174,6 +178,27 @@ export function queueEns(name: string, log: (s: string) => void = console.log) {
     }
   });
 }
+/** A signed-up buyer's name, on the same one-at-a-time Sepolia queue. */
+export function queueBuyerEns(name: string, log: (s: string) => void = console.log) {
+  if (queued.has(`b:${name}`)) return;
+  queued.add(`b:${name}`);
+  ensChain = ensChain.then(async () => {
+    const b = loadAgent(name);
+    if (!b || b.status !== "active" || b.ens?.status === "done" || !b.accounts.buyer || !b.auditTopic) return;
+    try {
+      await ensureBuyerName(b, agentKey(name, "buyer"), (ens) => saveAgent({ ...(loadAgent(name) ?? b), ens }), log);
+      log(`  ${name}: ENS name ready`);
+    } catch (e) {
+      const cur = loadAgent(name) ?? b;
+      saveAgent({ ...cur, ens: { ...(cur.ens ?? { status: "pending" }), status: "failed", error: (e as Error).message.slice(0, 200) } });
+      log(`  ${name}: ENS failed: ${(e as Error).message}`);
+    } finally {
+      queued.delete(`b:${name}`);
+    }
+  });
+}
+
 export function resumeEns(log: (s: string) => void = console.log) {
   for (const p of registeredPlants()) if (p.status === "active" && p.ens?.status !== "done") queueEns(p.name, log);
+  for (const b of listAgents()) if (b.ens?.status !== "done") queueBuyerEns(b.name, log);
 }

@@ -1,24 +1,52 @@
 # Cleanhour
 
-A market on Hedera where AI agents issue, buy and retire **hourly** clean-electricity certificates. ENS names (Sepolia, ENSv2) serve as agent identities, and one real Lagos rooftop is a seller.
+**A company can't prove it ran on clean power at a given hour.** Today's certificates are annual, so a company can buy June's sunshine to cover December's nights, and small producers like a Lagos rooftop can't sell their clean hours at all. Cleanhour is a market on Hedera where agents check every hour of real generation against the weather, mint it as a certificate, and buyer agents with a budget buy clean hours as they happen.
 
-Built for ETHGlobal Agentic Markets. Work in progress.
+Built for ETHGlobal Agentic Markets. Live at [cleanhour.kingizie.tech](https://cleanhour.kingizie.tech).
 
-> Certificates are demo attestations, not accredited registry certificates.
+> These are hourly proofs, not accredited registry certificates (I-RECs). An accredited issuer could take the issuer agent's place.
+
+## What's real and what's simulated
+
+| Real | Simulated |
+|---|---|
+| A 6 kW rooftop in Lagos (`roof-lagos`), read every hour from its Deye inverter, on **testnet and mainnet** | `solar-sim` (2 MW, Epe) and `wind-sim` (offshore Lagos), driven by real Open-Meteo weather (testnet; never accepted by mainnet buyers) |
+| Every reading, certificate, offer, sale, retirement and audit entry: real Hedera transactions (testnet around the clock; mainnet with real USDC in small, capped amounts) | `battery-sim` (storage) |
+| Agent identities: ENSv2 names on Sepolia, records governed by Bloxchain Accounts | Plants people add with "Simulate it for now" (testnet only, labelled) |
+| Paid data over x402: the issuer's fees, the supply feed, the CoinGecko rate on Base | |
+
+Every reading carries a **trust label** from who produced the numbers: *vendor-verified* (read by us from the inverter maker's cloud), *self-reported* (the owner's own meter, test network only) or *simulated* (test network only). Buyers refuse anything below their minimum; on mainnet that minimum is vendor-verified.
+
+## Join the market (sign-up)
+
+Anyone can add a **buyer agent** or a **plant** from the website, signed in with Privy (email, Google, or a wallet such as HashPack). Agents run on our always-on runner (a small VPS) from the next hour, and each one is its own Hedera account with its own audit topic and its own ENS name.
+
+| | Testnet (test money) | Mainnet (real money) |
+|---|---|---|
+| **Buyer agent** | We create the agent, a treasury it spends from by allowance, and a 2-of-2 vault (agent + your wallet), and fund them with test USD | **Nothing of yours is held.** Your HashPack creates the agent and gives it a few HBAR for its own fees, then allows it to spend up to 7 days of your budget in USDC. Large buys are scheduled from your own account, so they need your signature |
+| **Large buys** | Wait for one click: your Privy wallet signs the raw Hedera hash (we pay the fee), or your HashPack signs natively | HashPack signs natively |
+| **Plant** | Meter: simulated, push (your meter sends hourly kWh with a private token), or a Deye station shared with us | Deye station shared with us only (vendor-verified). Enode "connect your inverter": coming soon |
+| **Plant identity** | `<plant>.test.cleanhour.eth`, its own resolver and a meter key that may write only `meter-topic` and `last-reading` | `<plant>.cleanhour.eth`, same |
+
+**Competing buyers.** All signed-up buyers act at the same moment on the same offers. The seller sells each certificate to the **first accept** on the market topic and declines the rest; the losing buyer writes a `lost` entry to its own audit topic and tries its next-best certificates. A small buyer (a home, 0.5 kWh an hour) takes the cheapest certificate that covers it, often a rooftop's, instead of overbuying a 100 kWh one.
+
+Limits: an invite code, 5 sign-ups an hour and 30 a day, at most 10 buyers and 10 plants per network, locations rounded and limited to the Lagos zone. How each meter connects: [/docs](https://cleanhour.kingizie.tech/docs) on the site.
+
+**Running it:** `pnpm onboard` (sign-up API, behind Caddy), `pnpm issuer`, and `pnpm live` (all agents, every hour; `--seller-only` skips our own fleet buyer). On the VPS each runs as a systemd service per network.
 
 **Building on Cleanhour (proof page, dashboard)?** Start with [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): every topic, record and message format, and how to build the 24-hour proof page from public data. Design decisions per milestone are in [docs/design/](docs/design/).
 
 ## Agents
 
 - **Issuer**: runs physics checks on meter readings, mints certificates, charges fees over x402.
-- **Seller**: one service for all plants (two simulated on real weather, one real roof).
-- **Buyer**: a Lagos data center agent that chases clean hours under a naira budget.
+- **Seller**: our fleet's seller for the three original plants (one real roof, two simulated on real weather), plus one seller agent per plant people add.
+- **Buyer**: `dc-lagos`, a Lagos data center agent that chases clean hours under a naira budget, plus one buyer agent per person who signs up.
 
 ## Layout
 
 ```
-packages/   shared libraries (hedera, market, ens)
-apps/       seller, issuer, buyer, web
+packages/   shared libraries (hedera, market, ens, energy, paid)
+apps/       seller, issuer, buyer, battery, facilitator, onboard (sign-up API), web
 scripts/    end-to-end runs
 ```
 
@@ -56,7 +84,7 @@ CLEANHOUR_TESTNET_STATE={"accounts":{...},"usdToken":"0.0.x","collection":"0.0.x
 
 The header has a **Testnet / Mainnet** switch (remembered in a cookie): the same screens read `*.test.cleanhour.eth` and the testnet mirror, or `*.cleanhour.eth`, the mainnet mirror and HashScan mainnet. `CLEANHOUR_ENS` sets another testnet ENS root (`off` turns ENS off), `CLEANHOUR_MAINNET_ENS` / `CLEANHOUR_MAINNET_MIRROR` override the mainnet root and mirror, `SEPOLIA_RPC_URL` sets the Sepolia RPC (a public node by default), and `CLEANHOUR_SOURCE=sample` forces sample data.
 
-The landing page (`/`) is public. The app pages need sign-in with Privy (email, Google or a wallet; a wallet is made for people who have none). The server checks Privy's access token against Privy's public keys, so no Privy secret is stored. Set the public app id where the app runs:
+The landing page (`/`) is public. The app pages need sign-in with Privy (email, Google or a wallet; every account also gets a Privy wallet). The website checks Privy's access token against Privy's public keys and stores no Privy secret; only the sign-up API on the VPS holds the app secret, to read which wallet a person signed in with. Set the public app id where the app runs:
 
 ```
 PRIVY_APP_ID=<your Privy app id>
@@ -67,7 +95,7 @@ Without it, `/login` says sign-in is not set up and offers a labelled demo.
 Also:
 
 - `roof-lagos` is the only real plant; `solar-sim`, `wind-sim` and the battery are simulated. The roof's public location is the rounded 6.51, 3.25 in Lagos.
-- The interface never holds a key. A large buy is signed from the operator console (`pnpm approve-buy <scheduleId>`).
+- The interface never holds a key. A large buy is approved with one click by the owner's wallet (the sign-up API re-checks the schedule's contents on the ledger first); `pnpm approve-buy <scheduleId>` remains for the operator's own fleet.
 
 ## How a certificate is issued
 

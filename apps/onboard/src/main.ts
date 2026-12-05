@@ -11,7 +11,7 @@ import { Limiter } from "./limits.ts";
 import { hederaAccountFor, linkedWallets } from "./wallet.ts";
 import { ownerJoinStep } from "./owner-join.ts";
 import crypto from "node:crypto";
-import { createPlant, parsePlant, PlantError, pushTokenHash, resumeEns, sourcesAllowed } from "./plants.ts";
+import { createPlant, parsePlant, PlantError, pushTokenHash, queueBuyerEns, resumeEns, sourcesAllowed } from "./plants.ts";
 import { hourLabel, isComplete, loadPlant, parseHour, registeredPlants, savePushed, type PlantRecord } from "@cleanhour/hedera";
 
 const appId = process.env.PRIVY_APP_ID?.trim() ?? "";
@@ -48,6 +48,7 @@ const publicView = (r: AgentRecord) => ({
   approverKey: r.approverKey,
   approverAccount: r.approverAccount,
   custody: r.custody ?? "server",
+  ens: r.ens ? { status: r.ens.status, name: r.ens.name } : undefined,
   rules: r.rules,
   fundedUSD: r.fundedUSD,
   txs: r.txs,
@@ -199,6 +200,7 @@ app.post("/api/join/buyer", auth, async (req, res) => {
   creating.add(name);
   try {
     const r = await createBuyerAgent({ name, ownerId: user, approverKey, approverAccount, rules, usdPerNgn: 1 / 1350 }, (s) => console.log(s));
+    queueBuyerEns(r.name, (s) => console.log(s));
     res.json(publicView(r));
   } catch (e) {
     if (e instanceof RegistryError) return void res.status(e.status).json({ error: e.message });
@@ -237,6 +239,7 @@ app.post("/api/join/buyer/owner", auth, async (req, res) => {
   creating.add(name);
   try {
     const step = await ownerJoinStep({ name, ownerId: user, ownerAccount: acct.account, ownerKey: acct.key, rules, usdPerNgn: 1 / 1350 }, (s) => console.log(s));
+    if (step.step === "done") queueBuyerEns(name, (s) => console.log(s));
     res.json({ step: step.step, bytes: step.bytes, summary: step.summary, payer: acct.account, ...(step.agent ? { agent: publicView(step.agent) } : {}) });
   } catch (e) {
     if (e instanceof RegistryError) return void res.status(e.status).json({ error: e.message });

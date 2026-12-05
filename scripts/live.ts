@@ -98,22 +98,26 @@ const retryAfter = new Map<string, number>(); // name -> ms: a failing agent wai
 
 /** Every signed-up agent's step for hour h (after dc-lagos). */
 async function runAgents(day: string, dayHours: string[], h: string) {
-  for (const [name, a] of agents) {
-    if (h < a.fromHour || agentDone(name, day, h) || (retryAfter.get(name) ?? 0) > Date.now()) continue;
-    try {
-      await withAgent(a.ctx, async () => {
-        if (!agentStarted.has(`${name}:${day}`)) {
-          await a.buyer.startDay(day, dayHours);
-          agentStarted.add(`${name}:${day}`);
-        }
-        await a.buyer.step(day, dayHours, h);
-        if (h === dayHours[23]) await a.buyer.endDay(day, dayHours);
-      });
-    } catch (e) {
-      retryAfter.set(name, Date.now() + 10 * 60_000);
-      log(`[${name}] hour ${h} failed (retried in 10 min): ${(e as Error).message}`);
-    }
-  }
+  // All signed-up buyers act at the same moment on the same offers, so they genuinely compete: the seller sells
+  // each certificate to the first accept on the market topic, and the loser logs it and tries its next-best.
+  const due = [...agents].filter(([name, a]) => !(h < a.fromHour || agentDone(name, day, h) || (retryAfter.get(name) ?? 0) > Date.now()));
+  await Promise.all(
+    due.map(async ([name, a]) => {
+      try {
+        await withAgent(a.ctx, async () => {
+          if (!agentStarted.has(`${name}:${day}`)) {
+            await a.buyer.startDay(day, dayHours);
+            agentStarted.add(`${name}:${day}`);
+          }
+          await a.buyer.step(day, dayHours, h);
+          if (h === dayHours[23]) await a.buyer.endDay(day, dayHours);
+        });
+      } catch (e) {
+        retryAfter.set(name, Date.now() + 10 * 60_000);
+        log(`[${name}] hour ${h} failed (retried in 10 min): ${(e as Error).message}`);
+      }
+    }),
+  );
 }
 
 function agentDone(name: string, day: string, h: string): boolean {

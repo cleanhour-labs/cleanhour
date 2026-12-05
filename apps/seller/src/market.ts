@@ -162,6 +162,19 @@ export async function postFakeOffer(nightHour: string, log = console.log): Promi
   return fake.offerId;
 }
 
+/**
+ * First accept wins: an offer already promised to another buyer (signed sale bytes still valid, or a co-signed
+ * schedule) is not sold twice. Returns the other bundle, or null. Pure.
+ */
+export function promisedElsewhere(mb: MarketBook, offerId: string, bundle: string, now = new Date()): string | null {
+  for (const [b, x] of Object.entries(mb.sales)) {
+    if (b === bundle || !x.offerIds?.includes(offerId)) continue;
+    if (x.status === "cosigned" || x.status === "sold") return b;
+    if (x.status === "signed" && x.validUntil && Date.parse(x.validUntil) > now.getTime()) return b;
+  }
+  return null;
+}
+
 async function decline(mb: MarketBook, bundle: string, reason: string, log: (s: string) => void, side: Side) {
   await postMarket(party(side), { v: 1, type: "decline", bundle, reason });
   mb.sales[bundle] = { ...(mb.sales[bundle] ?? {}), status: "declined", reason };
@@ -183,6 +196,8 @@ async function handleAccept(mb: MarketBook, a: Accept, log: (s: string) => void,
     const [serialStr, o] = Object.entries(mb.offers).find(([, x]) => x.offerId === id)!;
     if (Date.parse(o.expiry) <= Date.now()) return decline(mb, a.bundle, `offer ${id} expired`, log, side);
     if (mb.sold?.[id]) return decline(mb, a.bundle, `offer ${id} already sold`, log, side);
+    const other = promisedElsewhere(mb, id, a.bundle);
+    if (other) return decline(mb, a.bundle, `offer ${id} already went to an earlier accept (${other})`, log, side);
     const n = await mirror.nft(collection(), Number(serialStr));
     if (n?.owner !== me.id.toString() || n.deleted) return decline(mb, a.bundle, `certificate ${serialStr} no longer held`, log, side);
     serials.push(Number(serialStr));

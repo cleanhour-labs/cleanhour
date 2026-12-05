@@ -26,6 +26,7 @@ export interface AgentPublic {
   approverKey: string;
   approverAccount?: string; // their own Hedera account (HashPack) approves, natively
   custody?: "server" | "owner"; // owner: their own account is treasury and vault (real money)
+  ens?: { status: "pending" | "done" | "failed"; name?: string };
   rules: AgentRules;
   fundedUSD?: string;
   txs: Record<string, string>;

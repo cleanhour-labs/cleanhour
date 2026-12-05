@@ -39,6 +39,10 @@ export function summary(e: AuditEntry): string {
       return `Large buys now need the wallet ${s("approver")} (vault ${s("vault")})`;
     case "float.topup":
       return `Topped up its fee float with ${usd("amount")}`;
+    case "lost":
+      return `Lost ${s("hour")} to another buyer's earlier accept (${serials()}, ${usd("priceUSD")}): ${s("reason").slice(0, 90)}`;
+    case "treasury.withdraw":
+      return `${usd("amount")} returned to ${s("to")}`;
     case "plant.created": {
       const sp = (d.spec ?? {}) as Record<string, unknown>;
       const m = (d.meter ?? {}) as Record<string, unknown>;

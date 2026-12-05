@@ -35,6 +35,7 @@ export interface AgentRecord {
   auditTopic?: string;
   fundedUSD?: string;
   txs: Record<string, string>;
+  ens?: { status: "pending" | "done" | "failed"; name?: string; resolver?: string; error?: string; txs?: Record<string, string> };
 }
 
 const dir = () => path.join(ROOT, "state", cfg.network, "agents");

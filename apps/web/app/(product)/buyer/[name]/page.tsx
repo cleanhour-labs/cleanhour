@@ -5,7 +5,7 @@ import { getNet } from "@/lib/data";
 import { agentActivity, fetchAgent, type Purchase } from "@/lib/agents";
 import { NET_INFO } from "@/lib/network";
 import { lagosOf, hh, dayShort } from "@/lib/time";
-import { LedgerId, PageTitle, Panel, TextLink } from "@/components/ui";
+import { EnsName, LedgerId, PageTitle, Panel, TextLink } from "@/components/ui";
 import { Feed, IdRow, Tile } from "@/components/agent-parts";
 import { HashPackApprove, PrivyApprove } from "@/components/privy-approve";
 
@@ -120,6 +120,9 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
       <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1.2fr]">
         <Panel title="Identity and money">
           <dl>
+            <IdRow icon={<Fingerprint size={14} strokeWidth={1.6} />} k="ENS name">
+              {a.ens?.status === "done" && a.ens.name ? <EnsName name={a.ens.name} /> : <span className="text-[13px] text-muted">{a.ens?.status === "failed" ? "registration failed, retrying" : "being registered"}</span>}
+            </IdRow>
             <IdRow icon={<Wallet size={14} strokeWidth={1.6} />} k="Agent account">
               <LedgerId id={a.accounts.buyer} kind="account" live={live} />
             </IdRow>

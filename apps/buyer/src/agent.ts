@@ -353,7 +353,7 @@ export class Buyer {
   }
 
   // ---------- one hour (the simulated clock says `hour` just ended) ----------
-  async step(day: string, dayHours: string[], hour: string) {
+  async step(day: string, dayHours: string[], hour: string, retry = false): Promise<unknown> {
     const i = dayHours.indexOf(hour);
     const hours = await this.supply(day, dayHours[0], hour);
     if (!hours) return this.bookEntry(day, hour, "supply-unavailable");
@@ -436,7 +436,13 @@ export class Buyer {
         action = "spot";
         for (const [seller, os] of bySeller) {
           const t = { serials: os.map((o) => o.serial), seller, buyer: this.buyer.id.toString(), priceUnits: price(os), ref: bundleId(os.map((o) => o.offerId)) };
-          if ((await this.spot(day, hour, t, os, os.reduce((a, o) => a + Number(o.kWh), 0), why)) !== "spot") action = "failed";
+          const got = await this.spot(day, hour, t, os, os.reduce((a, o) => a + Number(o.kWh), 0), why);
+          if (got !== "spot") action = got === "lost" ? "lost" : "failed";
+        }
+        // Another buyer's accept came first: try once more with the next-best certificates (the lost ones are excluded).
+        if (action === "lost" && !retry) {
+          this.log(`    lost ${hour} to another buyer: trying the next-best certificates`);
+          return this.step(day, dayHours, hour, true);
         }
       }
     } else if (t.dirtyBy === "budget") {
@@ -464,7 +470,9 @@ export class Buyer {
       const reason = reply?.type === "decline" ? reply.reason : "no sale bytes from the seller in time";
       this.setBuy(t.ref, { ...base, status: reply ? "declined" : "failed", reason });
       this.log(`    not bought: ${reason}`);
-      return "failed";
+      // Lost to another buyer: on the record, in this agent's own audit trail.
+      if (reply?.type === "decline") await this.audit("lost", `lost:${t.ref}`, { day, hour, bundle: t.ref, offerIds, serials: t.serials, seller: t.seller, priceUSD: usd(t.priceUnits), reason });
+      return reply ? "lost" : "failed";
     }
     if (reply.type !== "sale") return "failed";
     try {
