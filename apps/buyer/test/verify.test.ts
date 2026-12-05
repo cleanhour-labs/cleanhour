@@ -111,3 +111,16 @@ describe("storage certificates: provenance back to burned charge certificates", 
     expect(!v.ok && v.reasons.join("; ")).toMatch(re);
   });
 });
+
+describe("trust label: who produced the meter numbers", () => {
+  it("a vendor-only buyer refuses simulated and self-reported readings", async () => {
+    const sim = await verifyOffer(offer(), SELLER, "NG-LAGOS", deps(), "vendor");
+    expect(!sim.ok && sim.reasons.join("; ")).toMatch(/simulated.*vendor-read/);
+    const push = await verifyOffer(offer(), SELLER, "NG-LAGOS", deps({ reading: async () => ({ reading: reading({ source: "push" }), consensusAt: new Date("2026-12-03T11:05:00Z") }) }), "vendor");
+    expect(!push.ok && push.reasons.join("; ")).toMatch(/self-reported/);
+  });
+  it("vendor-read (Deye) passes a vendor-only buyer; a self-reported reading passes a buyer that accepts it", async () => {
+    expect((await verifyOffer(offer(), SELLER, "NG-LAGOS", deps({ reading: async () => ({ reading: reading({ source: "deye" }), consensusAt: new Date("2026-12-03T11:05:00Z") }) }), "vendor")).ok).toBe(true);
+    expect((await verifyOffer(offer(), SELLER, "NG-LAGOS", deps({ reading: async () => ({ reading: reading({ source: "push" }), consensusAt: new Date("2026-12-03T11:05:00Z") }) }), "self")).ok).toBe(true);
+  });
+});

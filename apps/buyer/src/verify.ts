@@ -1,7 +1,7 @@
 // The buyer checks every offer ITSELF (on top of the issuer): ENS identity, the certificate on-chain, the reading
 // on the meter topic named in ENS, physics with its own weather, and ownership. Offer text (incl. any note) is data.
 import path from "node:path";
-import { ROOT, collection, getReadingAt, hourEnd, loadState, mirror, parseMetadata, physics, type Reading } from "@cleanhour/hedera";
+import { ROOT, collection, getReadingAt, hourEnd, loadState, mirror, parseMetadata, physics, trustAtLeast, trustOf, type Reading, type Trust } from "@cleanhour/hedera";
 import { checkReading, weather } from "@cleanhour/energy";
 import type { AgentRecord } from "@cleanhour/ens";
 import type { Offer } from "@cleanhour/market";
@@ -22,7 +22,7 @@ export type Verdict = { ok: true; meterSeq: number } | { ok: false; reasons: str
  * `seller` = the account that paid for the offer message (the market topic's sender check), `zone` = the buyer's grid zone.
  * Collects every failed check so the audit shows all reasons (e.g. both "wrong plant" and "solar at night").
  */
-export async function verifyOffer(o: Offer, seller: string, zone: string, d: VerifyDeps): Promise<Verdict> {
+export async function verifyOffer(o: Offer, seller: string, zone: string, d: VerifyDeps, minTrust: Trust = "simulated"): Promise<Verdict> {
   const reasons: string[] = [];
   const ens = await d.agent(o.plant);
   if (!ens || !ens.resolver) return { ok: false, reasons: [`${o.plant} has no ENS name`] };
@@ -79,6 +79,9 @@ export async function verifyOffer(o: Offer, seller: string, zone: string, d: Ver
         if (r.reading.plant !== o.plant || r.reading.hour !== o.hour) reasons.push("meter reading names another plant or hour");
         if (r.consensusAt.getTime() < hourEnd(o.hour).getTime()) reasons.push("meter reading posted before its hour ended");
         if (Number(o.kWh) > Number(r.reading.kWh) + 1e-9) reasons.push(`certificate kWh ${o.kWh} above the reading ${r.reading.kWh}`);
+        // Who produced the numbers: a vendor's cloud, the owner's own device, or a simulation.
+        const t = trustOf(r.reading.source);
+        if (!trustAtLeast(t, minTrust)) reasons.push(`meter data is ${t === "self" ? "self-reported" : t}; this buyer only buys ${minTrust === "vendor" ? "vendor-read" : minTrust === "self" ? "measured" : "any"} meter data`);
       }
     }
     const w = await d.weather(lat, lon, o.hour);

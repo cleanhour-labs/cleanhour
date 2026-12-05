@@ -7,6 +7,8 @@ import type { Net } from "./network.ts";
 import type { AuditEntry } from "./types.ts";
 
 export const API_URL = (process.env.CLEANHOUR_API_URL || "https://16.16.241.196.sslip.io").replace(/\/$/, "");
+/** One sign-up service per network on the VPS: testnet at /api, mainnet at /mainnet/api. */
+export const apiBase = (net: Net) => (net === "mainnet" ? `${API_URL}/mainnet` : API_URL);
 const ID = /^0\.0\.\d{1,12}$/;
 export const AGENT_NAME = /^[a-z0-9](?:[a-z0-9-]{1,22}[a-z0-9])$/;
 
@@ -38,9 +40,9 @@ function clean(x: unknown): AgentPublic | null {
   return r;
 }
 
-async function api<T>(path: string): Promise<T | null> {
+async function api<T>(net: Net, path: string): Promise<T | null> {
   try {
-    const res = await fetch(`${API_URL}${path}`, { next: { revalidate: 20 }, signal: AbortSignal.timeout(6000) });
+    const res = await fetch(`${apiBase(net)}${path}`, { next: { revalidate: 20 }, signal: AbortSignal.timeout(6000) });
     return res.ok ? ((await res.json()) as T) : null;
   } catch {
     return null;
@@ -48,13 +50,13 @@ async function api<T>(path: string): Promise<T | null> {
 }
 
 /** null when the API can't be reached (the page says so); [] when there are none. */
-export async function fetchAgents(): Promise<AgentPublic[] | null> {
-  const r = await api<{ agents: unknown[] }>("/api/agents");
+export async function fetchAgents(net: Net): Promise<AgentPublic[] | null> {
+  const r = await api<{ agents: unknown[] }>(net, "/api/agents");
   return r ? r.agents.map(clean).filter((x): x is AgentPublic => !!x) : null;
 }
-export async function fetchAgent(name: string): Promise<AgentPublic | null> {
+export async function fetchAgent(net: Net, name: string): Promise<AgentPublic | null> {
   if (!AGENT_NAME.test(name)) return null;
-  return clean(await api<unknown>(`/api/agents/${name}`));
+  return clean(await api<unknown>(net, `/api/agents/${name}`));
 }
 
 export interface Purchase {

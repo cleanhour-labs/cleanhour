@@ -10,10 +10,10 @@ import { ROOT, cfg, link } from "./config.ts";
 import { makeClient, operator, usdToken } from "./client.ts";
 import { audit } from "./audit.ts";
 import { toUnits } from "./money.ts";
-import type { AgentContext, AgentRules } from "./agent-context.ts";
+import type { BuyerContext, AgentRules } from "./agent-context.ts";
 
 export const NAME = /^[a-z0-9](?:[a-z0-9-]{1,22}[a-z0-9])$/; // 3-24 chars
-export const RESERVED = new Set(["issuer", "seller", "buyer", "treasury", "vault", "battery", "battery-sim", "facilitator", "dc-lagos", "roof-lagos", "solar-sim", "wind-sim", "admin", "cleanhour", "test", "market", "operator", "api", "www"]);
+export const RESERVED = new Set(["issuer", "seller", "buyer", "treasury", "vault", "battery", "battery-sim", "facilitator", "dc-lagos", "roof-lagos", "solar-sim", "wind-sim", "admin", "cleanhour", "test", "market", "operator", "api", "www", "new", "fleet", "join", "me"]);
 export const MAX_AGENTS = 10;
 /** Operator funding per agent (test money). The API also caps sign-ups per hour/day, so this bounds HBAR spend. */
 export const FUNDING = { buyerHbar: 20, treasuryHbar: 3, vaultHbar: 1, budgetDays: 3, maxUSD: 60 };
@@ -42,10 +42,15 @@ const keyFile = (name: string, role: "buyer" | "treasury") => path.join(keyDir()
 
 export const ownerHash = (privyUserId: string) => crypto.createHash("sha256").update(`cleanhour:${privyUserId}`).digest("hex").slice(0, 32);
 
-export function loadAgent(name: string): AgentRecord | null {
+/** Any record by name (buyer or plant): names are unique across both. */
+function loadAny(name: string): { role: string; owner: string; status: string } | null {
   if (!NAME.test(name)) return null;
   const f = recFile(name);
-  return fs.existsSync(f) ? (JSON.parse(fs.readFileSync(f, "utf8")) as AgentRecord) : null;
+  return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : null;
+}
+export function loadAgent(name: string): AgentRecord | null {
+  const r = loadAny(name);
+  return r?.role === "buyer" ? (r as AgentRecord) : null;
 }
 function saveAgent(r: AgentRecord) {
   fs.mkdirSync(dir(), { recursive: true });
@@ -59,7 +64,8 @@ export function listAgents(opts: { all?: boolean } = {}): AgentRecord[] {
   return fs
     .readdirSync(dir())
     .filter((f) => f.endsWith(".json"))
-    .map((f) => JSON.parse(fs.readFileSync(path.join(dir(), f), "utf8")) as AgentRecord)
+    .map((f) => JSON.parse(fs.readFileSync(path.join(dir(), f), "utf8")) as AgentRecord | { role: "seller" })
+    .filter((r): r is AgentRecord => r.role === "buyer")
     .filter((r) => opts.all || r.status === "active")
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
 }
@@ -74,7 +80,7 @@ function agentKey(name: string, role: "buyer" | "treasury"): PrivateKey {
 }
 
 /** The runner's view of an active agent. */
-export function agentContext(r: AgentRecord): AgentContext {
+export function agentContext(r: AgentRecord): BuyerContext {
   const { buyer, treasury, vault } = r.accounts;
   if (r.status !== "active" || !buyer || !treasury || !vault || !r.auditTopic) throw new Error(`${r.name} is not fully created`);
   return {
@@ -110,8 +116,9 @@ export async function createBuyerAgent(n: NewBuyer, log: (s: string) => void = c
   if (!cfg.signupOpen) throw new RegistryError(403, "sign-up is closed on this network");
   if (!NAME.test(n.name) || RESERVED.has(n.name)) throw new RegistryError(400, "name must be 3-24 of a-z, 0-9, - and not reserved");
   const owner = ownerHash(n.ownerId);
+  const any = loadAny(n.name);
+  if (any && (any.role !== "buyer" || any.owner !== owner)) throw new RegistryError(409, "that name is taken");
   let r = loadAgent(n.name);
-  if (r && r.owner !== owner) throw new RegistryError(409, "that name is taken");
   if (r?.status === "active") return r; // idempotent: a repeat returns the existing agent
   if (!r && listAgents({ all: true }).filter((x) => x.status !== "retired").length >= MAX_AGENTS) throw new RegistryError(429, `the market is full (${MAX_AGENTS} agents)`);
   const userKey = PublicKey.fromStringECDSA(n.approverKey);

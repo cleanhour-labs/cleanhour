@@ -1,7 +1,7 @@
 // The seller's own records (local, gitignored): readings posted and issuance outcomes, keyed "plant:hour".
 import fs from "node:fs";
 import path from "node:path";
-import { ROOT, cfg } from "@cleanhour/hedera";
+import { ROOT, cfg, currentSeller } from "@cleanhour/hedera";
 
 export interface BookReading {
   seq: number;
@@ -21,9 +21,15 @@ export interface Book {
   requests: Record<string, BookRequest>;
 }
 
-const file = path.join(ROOT, "state", `${cfg.network}-seller.json`);
-export const loadBook = (): Book => (fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { readings: {}, requests: {} });
+/** The fleet seller's book, or a signed-up plant's own (state/<net>/books/<plant>-seller.json). */
+export const sellerBookFile = (plant = currentSeller()?.name) =>
+  plant ? path.join(ROOT, "state", cfg.network, "books", `${plant}-seller.json`) : path.join(ROOT, "state", `${cfg.network}-seller.json`);
+export const loadBook = (): Book => {
+  const file = sellerBookFile();
+  return fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : { readings: {}, requests: {} };
+};
 export function saveBook(b: Book) {
+  const file = sellerBookFile();
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, `${JSON.stringify(b, null, 2)}\n`);
 }

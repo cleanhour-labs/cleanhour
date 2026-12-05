@@ -96,7 +96,10 @@ const NETS = {
       ],
     },
     buyerFloatUSD: "1.00", // buyer-held USD for x402 fees (x402 can't spend an allowance)
+    minTrust: "simulated" as "vendor" | "self" | "simulated", // the fleet's sims are fine on test money
     signupOpen: true, // anyone with the invite code may create a buyer agent (test money only)
+    plantSources: ["sim", "push", "deye"] as ("sim" | "push" | "deye" | "enode")[], // meters a signed-up plant may use
+    plantFunding: { hbar: 15, usd: "1.00" }, // operator -> each new plant (fees; test money)
     plants: {
       "roof-lagos": roof,
       "solar-sim": { tech: "solar", capacityKw: 2000, simulated: true, ...solarAt },
@@ -140,7 +143,10 @@ const NETS = {
     certChunkKwh: 100,
     supplyFeeUSD: "0.0001",
     dailyBudgetNGN: 3_000,
-    signupOpen: false, // real money: no self-serve agents; the existing fleet only
+    minTrust: "vendor" as "vendor" | "self" | "simulated", // real money: only meters read from the vendor's cloud
+    signupOpen: false, // real money: no self-serve buyer agents (they would hold people's USDC on our server)
+    plantSources: ["deye"] as ("sim" | "push" | "deye" | "enode")[], // real money: vendor-read meters only
+    plantFunding: { hbar: 4, usd: "0.05" }, // ~10 days of hourly readings and issuance fees, paid by us
     // Same load as testnet (not scaled): a job hour (400 kWh = 1.20 USD) must still need the 2-of-2 on mainnet,
     // and the 750 kW solar-sim's sunny hours (~435 kWh) can cover it.
     buyerLoad: {
@@ -216,7 +222,6 @@ export const issuerUrl = process.env.ISSUER_URL ?? `http://localhost:${issuerPor
 export const cfg = configFor(networkFrom(process.env.NETWORK));
 
 /** Grid zone of any certificate source (generation plant or storage). */
-export const zoneOf = (plant: string): string | undefined => cfg.plants[plant]?.zone ?? cfg.storage[plant]?.zone;
 export const isStorage = (plant: string) => !!cfg.storage[plant];
 export type Config = ReturnType<typeof configFor>;
 

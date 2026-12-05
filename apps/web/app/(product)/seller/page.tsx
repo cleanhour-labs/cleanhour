@@ -8,10 +8,16 @@ import { kwh, plantStats, price, today } from "@/lib/view";
 import { EnsName, LedgerId, PageTitle, Panel, PlantTag, TextLink } from "@/components/ui";
 import { PlantIcon } from "@/components/plant-icon";
 import { Feed, IdRow, Tile } from "@/components/agent-parts";
+import { MyPlants } from "@/components/my-plants";
+import { fetchPlants, TRUST } from "@/lib/plants";
+import { getNet } from "@/lib/data";
+import { ArrowRight, Sun, Wind } from "lucide-react";
 
 export const metadata: Metadata = { title: "Seller agent" };
 
 export default async function SellerPage() {
+  const net = await getNet();
+  const signed = await fetchPlants(net);
   const data = await getData();
   const day = today(data);
   const live = data.ids !== null;
@@ -29,7 +35,32 @@ export default async function SellerPage() {
 
   return (
     <>
-      <PageTitle title="Seller agent" sub={<>Reads each plant&apos;s meter every hour, gets the issuer to certify it, and sells the certificates. {dayLong(day.date)}.</>} />
+      <PageTitle title="Sellers" sub={<>Each plant&apos;s seller agent reads its meter every hour, gets the issuer to certify it, and sells the certificates. {dayLong(day.date)}.</>} />
+
+      <Panel title="Your plant" className="enter">
+        <MyPlants signupOpen />
+      </Panel>
+      {signed && signed.length ? (
+        <Panel title="Plants people added" className="mt-4">
+          <ul className="grid gap-2">
+            {signed.map((p) => (
+              <li key={p.name}>
+                <Link href={`/seller/${p.name}`} className="flex items-center justify-between rounded-[12px] border line px-4 py-3 transition-colors hover:bg-paper">
+                  <span className="flex items-center gap-2.5 text-[15px]">
+                    {p.spec.tech === "solar" ? <Sun size={16} strokeWidth={1.6} /> : <Wind size={16} strokeWidth={1.6} />} {p.name}
+                    <span className="text-[12px] text-muted">
+                      {p.spec.capacityKw} kW, {p.spec.place} · <span className={TRUST[p.meter.source].tone}>{TRUST[p.meter.source].label}</span>
+                    </span>
+                  </span>
+                  <ArrowRight size={15} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      ) : null}
+
+      <h2 className="mt-10 mb-4 text-[20px] font-medium tracking-[-0.01em]">Our fleet&apos;s seller agent</h2>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Tile icon={<Radio size={15} strokeWidth={1.6} />} k="Meter readings today" v={String(readingsToday)} sub={`${PLANTS.length} plants, one reading each per hour`} />

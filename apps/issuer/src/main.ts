@@ -1,5 +1,6 @@
 // Issuer agent: POST /issue, x402-gated on Hedera. Physics checks before any mint.
 import express from "express";
+import { AccountId } from "@hiero-ledger/sdk";
 import { paymentMiddleware } from "@x402/express";
 import {
   LAGOS_ZONE,
@@ -29,6 +30,11 @@ import {
   usdPrice,
   selfFundDecision,
   swapUsdcForHbar,
+  plantSpec,
+  plantRecord,
+  plantSeller,
+  sellerAccounts,
+  listAgents,
 } from "@cleanhour/hedera";
 import { weather } from "@cleanhour/energy";
 import { MarketReader, parseSupplyQuery, supplyView, type Offer } from "@cleanhour/market";
@@ -41,8 +47,13 @@ const auditTopic = loadState().topics.audit.issuer!;
 const fee = toUnits(cfg.issuanceFeeUSD);
 const supplyFee = toUnits(cfg.supplyFeeUSD);
 const st = loadState();
-const marketReader = new MarketReader({ seller: st.accounts.seller!, buyer: st.accounts.buyer!, battery: st.accounts.battery });
+// Signed-up buyers and plants join over time: the supply feed re-reads who may post (see /supply).
+const marketParties = () => ({ seller: sellerAccounts(), buyer: [st.accounts.buyer!, ...listAgents().map((a) => a.accounts.buyer!).filter(Boolean)], battery: st.accounts.battery });
+const marketReader = new MarketReader(marketParties());
 const cacheDir = path.join(ROOT, "state", "weather");
+
+/** Delivery target for a signed-up plant: only its account id is used (the issuer pays and signs). */
+const deliverTo = (id: string) => ({ role: "seller", id: AccountId.fromString(id), key: issuer.key, client: issuer.client });
 
 const deps: IssueDeps = {
   // The seller may ask seconds after posting; give the mirror up to 10 s to show the message.
@@ -56,11 +67,13 @@ const deps: IssueDeps = {
   },
   seqUsed: async (plant, hour, seq) => seqUsed(await ledger(), plant, hour, seq),
   weather: async (plant, hour) => {
-    const p = cfg.plants[plant];
+    const p = plantSpec(plant)!;
     return (await weather(p.lat, p.lon, [hour], { cacheDir })).get(hour)!;
   },
   mint: async (plant, hour, kWh, seq) => {
-    const m = await mintCertificate(plant, hour, kWh, seq);
+    // A signed-up plant's certificates go to its own seller agent; fleet plants to the fleet seller.
+    const own = plantRecord(plant)?.accounts.seller;
+    const m = await mintCertificate(plant, hour, kWh, seq, new Date(), own ? deliverTo(own) : undefined);
     return { serials: m.serials, duplicate: m.duplicate, tx: m.mintTxs[0] };
   },
 };
@@ -202,12 +215,13 @@ app.post("/storage/discharge", async (req, res) => {
 app.get("/supply", async (req, res) => {
   const q = parseSupplyQuery(req.query as Record<string, unknown>, LAGOS_ZONE, market.supplyMaxHours, new Date()) as { from: string; to: string };
   try {
+    marketReader.setParties(marketParties());
     await marketReader.poll();
     const offers = marketReader.all.map((r) => r.msg).filter((m): m is Offer => m.type === "offer");
     const hours = supplyView({
       nfts: await mirror.allNfts(collection()),
       offers,
-      sellerOf: (p) => (isStorage(p) ? st.accounts.battery : st.accounts.seller),
+      sellerOf: (p) => (isStorage(p) ? st.accounts.battery : plantSeller(p)),
       zone: LAGOS_ZONE,
       plantZone: zoneOf,
       from: q.from,

@@ -9,6 +9,9 @@ import { signerKey, signupHash } from "./keys.ts";
 import { parseRules, RulesError } from "./rules.ts";
 import { Limiter } from "./limits.ts";
 import { hederaAccountFor, linkedWallets } from "./wallet.ts";
+import crypto from "node:crypto";
+import { createPlant, parsePlant, PlantError, pushTokenHash, resumeEns, sourcesAllowed } from "./plants.ts";
+import { hourLabel, isComplete, loadPlant, parseHour, registeredPlants, savePushed, type PlantRecord } from "@cleanhour/hedera";
 
 const appId = process.env.PRIVY_APP_ID?.trim() ?? "";
 const invite = process.env.SIGNUP_INVITE_CODE?.trim() ?? "";
@@ -53,7 +56,55 @@ app.disable("x-powered-by");
 app.use(express.json({ limit: "8kb" }));
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, network: cfg.network, signup: cfg.signupOpen });
+  res.json({ ok: true, network: cfg.network, signup: cfg.signupOpen, buyers: cfg.signupOpen, meterSources: sourcesAllowed() });
+});
+
+const plantView = (r: PlantRecord) => ({
+  name: r.name,
+  createdAt: r.createdAt,
+  status: r.status,
+  spec: r.spec,
+  meter: { source: r.meter.source, connectedAt: r.meter.connectedAt },
+  accounts: r.accounts,
+  meterTopic: r.meterTopic,
+  auditTopic: r.auditTopic,
+  ens: r.ens ? { status: r.ens.status, name: r.ens.name } : undefined,
+  fundedUSD: r.fundedUSD,
+  txs: r.txs,
+});
+app.get("/api/plants", (_req, res) => {
+  res.json({ plants: registeredPlants().filter((r) => r.status === "active").map(plantView) });
+});
+app.get("/api/plants/:name", (req, res) => {
+  const r = loadPlant(String(req.params.name));
+  if (!r || r.status === "retired") return void res.status(404).json({ error: "no such plant" });
+  res.json(plantView(r));
+});
+
+// A plant's own meter pushes its hourly reading (self-reported). The token was shown once at sign-up.
+const pushLimit = new Limiter(60, 3_600_000);
+app.post("/api/meter/:name", (req, res) => {
+  const r = loadPlant(String(req.params.name));
+  const h = req.headers.authorization ?? "";
+  const token = h.startsWith("Bearer ") ? h.slice(7) : "";
+  if (!r || r.status !== "active" || r.meter.source !== "push" || !r.meter.tokenHash || !token || token.length > 100) return void res.status(401).json({ error: "unknown plant or token" });
+  const want = Buffer.from(r.meter.tokenHash, "hex");
+  const got = Buffer.from(pushTokenHash(token), "hex");
+  if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return void res.status(401).json({ error: "unknown plant or token" });
+  if (!pushLimit.take(r.name)) return void res.status(429).json({ error: "at most 60 readings an hour" });
+  const b = req.body as { hour?: unknown; kWh?: unknown };
+  const kWh = Number(b.kWh);
+  if (typeof b.hour !== "string") return void res.status(400).json({ error: "hour: the UTC hour, e.g. 2026-12-05T10Z" });
+  try {
+    parseHour(b.hour);
+  } catch {
+    return void res.status(400).json({ error: "hour: the UTC hour, e.g. 2026-12-05T10Z" });
+  }
+  if (!isComplete(b.hour, new Date())) return void res.status(400).json({ error: "that hour has not ended yet" });
+  if (b.hour < hourLabel(new Date(Date.now() - 48 * 3_600_000))) return void res.status(400).json({ error: "older than 48 hours" });
+  if (!Number.isFinite(kWh) || kWh < 0 || kWh > r.spec.capacityKw * 1.05) return void res.status(400).json({ error: `kWh must be 0 to ${r.spec.capacityKw * 1.05} (the plant's size for one hour)` });
+  const saved = savePushed(r.name, b.hour, Math.round(kWh * 1000) / 1000);
+  res.status(saved ? 201 : 409).json(saved ? { ok: true, note: "posted to the meter topic at the next run; the issuer checks it against the weather" } : { error: "that hour already has a reading" });
 });
 app.get("/api/agents", (_req, res) => {
   res.json({ agents: listAgents().map(publicView) });
@@ -75,7 +126,32 @@ async function auth(req: Request, res: Response, next: NextFunction) {
 
 app.get("/api/me", auth, (_req, res) => {
   const owner = ownerHash(res.locals.user);
-  res.json({ agents: listAgents({ all: true }).filter((r) => r.owner === owner).map(publicView) });
+  res.json({ agents: listAgents({ all: true }).filter((r) => r.owner === owner).map(publicView), plants: registeredPlants().filter((r) => r.owner === owner).map(plantView) });
+});
+
+app.post("/api/join/seller", auth, async (req, res) => {
+  const user = res.locals.user as string;
+  const b = req.body as { invite?: unknown; plant?: unknown };
+  if (typeof b.invite !== "string" || b.invite !== invite) return void res.status(401).json({ error: "wrong invite code" });
+  let input;
+  try {
+    input = parsePlant(b.plant);
+  } catch (e) {
+    return void res.status(e instanceof PlantError ? e.status : 400).json({ error: (e as Error).message });
+  }
+  if (!loadPlant(input.name) && (!joinHour.take("all") || !joinDay.take("all"))) return void res.status(429).json({ error: "too many sign-ups right now: try again later" });
+  if (creating.has(input.name)) return void res.status(409).json({ error: "already being created" });
+  creating.add(input.name);
+  try {
+    const { plant, pushToken } = await createPlant(input, user, (s) => console.log(s));
+    res.json({ ...plantView(plant), ...(pushToken ? { pushToken } : {}) });
+  } catch (e) {
+    if (e instanceof PlantError) return void res.status(e.status).json({ error: e.message });
+    console.error(`plant ${input.name} failed: ${(e as Error).message}`);
+    res.status(502).json({ error: "the network refused a step: try again (nothing is created twice)" });
+  } finally {
+    creating.delete(input.name);
+  }
 });
 
 app.post("/api/join/buyer", auth, async (req, res) => {
@@ -155,4 +231,7 @@ app.post("/api/approve/submit", auth, async (req, res) => {
   }
 });
 
-app.listen(port, "127.0.0.1", () => console.log(`onboard API on 127.0.0.1:${port} (${cfg.network})`));
+app.listen(port, "127.0.0.1", () => {
+  console.log(`onboard API on 127.0.0.1:${port} (${cfg.network})`);
+  resumeEns((s) => console.log(s)); // finish any plant name a restart interrupted
+});

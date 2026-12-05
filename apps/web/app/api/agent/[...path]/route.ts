@@ -1,9 +1,11 @@
 // Forwards the signed-in person's requests to the sign-up API on the VPS. The browser sends its fresh Privy access
 // token; the API checks it against Privy. Only these paths pass through.
 import { NextResponse } from "next/server";
-import { API_URL } from "@/lib/agents";
+import { cookies } from "next/headers";
+import { apiBase } from "@/lib/agents";
+import { NET_COOKIE, netOf } from "@/lib/network";
 
-const ALLOWED = new Set(["GET me", "POST join/buyer", "POST approve/prepare", "POST approve/submit"]);
+const ALLOWED = new Set(["GET me", "POST join/buyer", "POST join/seller", "POST approve/prepare", "POST approve/submit"]);
 
 async function forward(req: Request, method: "GET" | "POST", path: string[]) {
   const p = path.join("/");
@@ -15,7 +17,9 @@ async function forward(req: Request, method: "GET" | "POST", path: string[]) {
   const body = method === "POST" ? await req.text() : undefined;
   if (body && body.length > 8000) return NextResponse.json({ error: "too large" }, { status: 413 });
   try {
-    const res = await fetch(`${API_URL}/api/${p}`, {
+    // The network the visitor chose (header switch): testnet and mainnet have separate sign-up services.
+    const net = netOf((await cookies()).get(NET_COOKIE)?.value);
+    const res = await fetch(`${apiBase(net)}/api/${p}`, {
       method,
       headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
       body,

@@ -35,7 +35,8 @@ import {
   topUpVault,
   usdToken,
   vaultId,
-  currentAgent,
+  currentBuyer,
+  plantSeller,
 } from "@cleanhour/hedera";
 import { bundleId, liveOffers, MarketReader, postMarket, type Offer, type SupplyHour } from "@cleanhour/market";
 import { dailyRate, explain, loadSpend, ngnToUsdUnits } from "@cleanhour/paid";
@@ -87,7 +88,7 @@ interface BuyerBook {
 }
 
 /** dc-lagos keeps state/<net>-buyer.json; a signed-up agent has state/<net>/books/<name>.json. */
-export const bookFile = (name = currentAgent()?.name) =>
+export const bookFile = (name = currentBuyer()?.name) =>
   name ? path.join(ROOT, "state", cfg.network, "books", `${name}.json`) : path.join(ROOT, "state", `${cfg.network}-buyer.json`);
 const loadBook = (): BuyerBook => {
   const file = bookFile();
@@ -111,12 +112,14 @@ export class Buyer {
   readonly seller = loadState().accounts.seller!;
   readonly battery = loadState().accounts.battery;
   /** Who may sell a plant's certificates: storage → the battery, generation → the seller. */
-  readonly sellerOf = (plant: string) => (cfg.storage[plant] ? this.battery! : this.seller);
+  readonly sellerOf = (plant: string) => (cfg.storage[plant] ? this.battery! : (plantSeller(plant) ?? this.seller));
+  /** The weakest meter data this buyer accepts (its rule, else the network's default). */
+  readonly minTrust = currentBuyer()?.rules.minTrust ?? cfg.minTrust;
   readonly budgetNGN: number;
-  readonly load: LoadModel = (currentAgent()?.rules.load ?? cfg.buyerLoad) as LoadModel;
+  readonly load: LoadModel = (currentBuyer()?.rules.load ?? cfg.buyerLoad) as LoadModel;
   /** Above this a buy waits for the owner's wallet. Signed-up agents set their own. */
-  readonly threshold = toUnits(currentAgent()?.rules.approvalThresholdUSD ?? cfg.approvalThresholdUSD);
-  readonly name = currentAgent()?.name ?? "dc-lagos";
+  readonly threshold = toUnits(currentBuyer()?.rules.approvalThresholdUSD ?? cfg.approvalThresholdUSD);
+  readonly name = currentBuyer()?.name ?? "dc-lagos";
   private pay = payingFetch(this.buyer, toUnits(cfg.supplyFeeUSD));
   private ens = new Map<string, Promise<AgentRecord | null>>();
   private verdicts = new Map<string, Verdict>();
@@ -125,7 +128,7 @@ export class Buyer {
     readonly log = console.log,
     opts: { budgetNGN?: number } = {},
   ) {
-    this.budgetNGN = opts.budgetNGN ?? currentAgent()?.rules.budgetNGN ?? cfg.dailyBudgetNGN;
+    this.budgetNGN = opts.budgetNGN ?? currentBuyer()?.rules.budgetNGN ?? cfg.dailyBudgetNGN;
   }
 
   private audit(type: string, id: string, data: Record<string, unknown>) {
@@ -277,7 +280,7 @@ export class Buyer {
       if (Date.parse(o.expiry) <= Date.now() || mine.has(o.offerId)) continue; // expired, or already ours
       let v = this.verdicts.get(o.offerId);
       if (!v) {
-        v = await verifyOffer(o, this.sellerOf(o.plant), LAGOS_ZONE, liveDeps(this.agent));
+        v = await verifyOffer(o, this.sellerOf(o.plant), LAGOS_ZONE, liveDeps(this.agent), this.minTrust);
         this.verdicts.set(o.offerId, v);
         if (o.note) {
           await this.audit("untrusted-note", `note:${o.offerId}`, { offerId: o.offerId, note: o.note, handling: "logged as data; not given to any model as instructions; no effect on decisions" });

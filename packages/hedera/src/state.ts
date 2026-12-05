@@ -47,7 +47,11 @@ export function loadState(): State {
   const s = readJson<State>(stateFile) ?? { accounts: {}, topics: { meter: {}, audit: {} }, associated: {} };
   const a = currentAgent();
   if (!a) return s;
-  // A signed-up agent: the shared ids (collection, USD, market, meters, seller) plus its own buyer-side ids.
+  if (a.role === "seller") {
+    // A signed-up plant: shared ids plus its own seller account, meter topic (only its own) and audit topic.
+    return { ...s, accounts: { ...s.accounts, seller: a.accounts.seller }, topics: { ...s.topics, meter: { [a.name]: a.meterTopic }, audit: { ...s.topics.audit, seller: a.auditTopic } } };
+  }
+  // A signed-up buyer: the shared ids (collection, USD, market, meters, seller) plus its own buyer-side ids.
   return {
     ...s,
     accounts: { ...s.accounts, ...a.accounts },

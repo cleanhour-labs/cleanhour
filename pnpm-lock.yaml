@@ -352,6 +352,9 @@ importers:
 
   apps/onboard:
     dependencies:
+      '@cleanhour/ens':
+        specifier: workspace:*
+        version: link:../../packages/ens
       '@cleanhour/hedera':
         specifier: workspace:*
         version: link:../../packages/hedera

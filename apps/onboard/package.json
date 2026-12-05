@@ -8,6 +8,7 @@
     "test": "vitest run --passWithNoTests"
   },
   "dependencies": {
+    "@cleanhour/ens": "workspace:*",
     "@cleanhour/hedera": "workspace:*",
     "@cleanhour/market": "workspace:*",
     "@hiero-ledger/sdk": "2.91.0",

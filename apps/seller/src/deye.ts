@@ -48,14 +48,15 @@ async function accessToken(): Promise<string> {
 }
 
 /** generationPower frames covering one hour (plus 10 min after, to size the last frame). Cached once the hour is well past. */
-export async function roofFrames(hour: string, now = new Date()): Promise<Frame[]> {
-  const file = path.join(cacheDir, `${hour}.json`);
+export async function roofFrames(hour: string, now = new Date(), stationId?: string): Promise<Frame[]> {
+  if (stationId !== undefined && !/^\d{1,12}$/.test(stationId)) throw new Error("bad Deye station id");
+  const file = path.join(cacheDir, stationId ? `${stationId}-${hour}.json` : `${hour}.json`);
   if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, "utf8"));
   const start = parseHour(hour).getTime() / 1000;
   const end = hourEnd(hour).getTime() / 1000 + 600;
   const j = await post<{ stationDataItems?: { timeStamp: number; generationPower: number | null }[] }>(
     "/station/history/power",
-    { stationId: Number(env("DEYE_STATION_ID")), startTimestamp: start, endTimestamp: end },
+    { stationId: Number(stationId ?? env("DEYE_STATION_ID")), startTimestamp: start, endTimestamp: end },
     true,
   );
   const frames = (j.stationDataItems ?? []).filter((r) => r.generationPower !== null).map((r) => ({ ts: r.timeStamp, w: r.generationPower as number }));

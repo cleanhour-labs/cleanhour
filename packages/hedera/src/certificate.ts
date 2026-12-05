@@ -1,3 +1,4 @@
+import { plantSpec } from "./plants.ts";
 import { Hbar, NftId, TokenId, TokenMintTransaction, TransferTransaction } from "@hiero-ledger/sdk";
 
 /** Cap per certificate for a mint (measured ~0.4 HBAR each at Dec 2026 prices; 2x headroom). */
@@ -99,7 +100,7 @@ export interface MintResult {
  * them checks the mirror for those chunks first. HTS limits: <= 10 per mint, <= 10 NFTs per transfer.
  */
 export async function mintCertificate(plant: string, hour: string, kWh: string, seq: number, now = new Date(), to?: Party): Promise<MintResult> {
-  if (!cfg.plants[plant] && !cfg.storage[plant]) throw new IssueRefused(`unknown plant "${plant}"`);
+  if (!plantSpec(plant) && !cfg.storage[plant]) throw new IssueRefused(`unknown plant "${plant}"`);
   const chunks = chunkKwh(kWh);
   const metas = chunks.map((c, n) => certificateMetadata(plant, hour, c, seq, n));
   if (!isComplete(hour, now)) throw new IssueRefused(`hour ${hour} is not complete yet`);

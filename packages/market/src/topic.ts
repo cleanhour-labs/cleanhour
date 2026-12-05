@@ -16,7 +16,8 @@ export async function postMarket(by: Party, msg: MarketMsg): Promise<{ seq: numb
   const tx = new TopicMessageSubmitTransaction().setTopicId(marketTopic()).setMessage(JSON.stringify(msg)).setMaxChunks(8).freezeWith(by.client);
   // A signed-up agent pays for (and is identified by) its own message; the fleet's buyer key co-signs only as the
   // market topic's submit key (the topic has no admin key, so its submit key cannot change).
-  if (currentAgent()) await tx.sign(envKeyFor("buyer"));
+  const a = currentAgent();
+  if (a) await tx.sign(envKeyFor(a.role === "seller" ? "seller" : "buyer"));
   try {
     const resp = await tx.execute(by.client);
     const r = await resp.getReceipt(by.client);

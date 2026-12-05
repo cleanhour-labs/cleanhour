@@ -50,7 +50,7 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
   const { name } = await params;
   const isNew = (await searchParams).new === "1";
   const net = await getNet();
-  const a = await fetchAgent(name);
+  const a = await fetchAgent(net, name);
   if (!a) notFound();
   const explorer = NET_INFO[net].explorer;
   const act = await agentActivity(net, a).catch(() => null);

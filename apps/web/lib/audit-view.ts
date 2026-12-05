@@ -39,6 +39,13 @@ export function summary(e: AuditEntry): string {
       return `Large buys now need the wallet ${s("approver")} (vault ${s("vault")})`;
     case "float.topup":
       return `Topped up its fee float with ${usd("amount")}`;
+    case "plant.created": {
+      const sp = (d.spec ?? {}) as Record<string, unknown>;
+      const m = (d.meter ?? {}) as Record<string, unknown>;
+      return `Plant ${s("name")} added: ${String(sp.capacityKw ?? "?")} kW ${String(sp.tech ?? "")} in ${String(sp.place ?? "Lagos")}, meter ${String(m.source ?? "?")}`;
+    }
+    case "issue.skip":
+      return `Waited: ${s("why")}`;
     case "agent.created":
       return `Agent ${s("name")} created and funded with ${d.funded && typeof d.funded === "object" ? `${String((d.funded as Record<string, unknown>).usd ?? "")} test USD` : "test USD"}`;
     case "vault.fund":

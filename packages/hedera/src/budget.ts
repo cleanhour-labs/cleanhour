@@ -1,9 +1,9 @@
 // The buyer's budget: dc-lagos-treasury's allowance to the buyer agent, plus the 2-of-2 vault's balance.
 import { kit, kitAmount } from "./agentkit.ts";
 import { cfg } from "./config.ts";
-import { currentAgent } from "./agent-context.ts";
+import { currentBuyer } from "./agent-context.ts";
 
-const who = () => currentAgent()?.name ?? "dc-lagos";
+const who = () => currentBuyer()?.name ?? "dc-lagos";
 import { party, usdToken, vaultId } from "./client.ts";
 import { allowance, tokenBalance, waitFor } from "./mirror.ts";
 import { audit } from "./audit.ts";

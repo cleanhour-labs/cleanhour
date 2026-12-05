@@ -1,7 +1,7 @@
 // Market topic messages. Everything read back is DATA: strictly parsed, and accepted only from the
 // agent allowed to send that type (checked against the mirror's payer account, not a claimed field).
 import { createHash } from "node:crypto";
-import { cfg, hts, parseHour } from "@cleanhour/hedera";
+import { cfg, hts, parseHour, plantSpec } from "@cleanhour/hedera";
 
 export interface Offer {
   v: 1;
@@ -109,7 +109,7 @@ export function parseMarket(text: string, payer: string | undefined, parties: Pa
   switch (type) {
     case "offer": {
       const plant = m.plant;
-      if (!str(plant, 32) || !(cfg.plants[plant] || cfg.storage[plant])) return null;
+      if (!str(plant, 32) || !(plantSpec(plant) || cfg.storage[plant])) return null;
       if ((cfg.storage[plant] ? "battery" : "seller") !== from) return null; // storage offers only from the battery, generation only from the seller
       if (!str(m.zone, 20) || !isHour(m.hour) || !Number.isSafeInteger(m.serial) || (m.serial as number) < 1) return null;
       if (!str(m.kWh, 12) || !KWH.test(m.kWh) || !str(m.usdPerMWh, 12) || !RATE.test(m.usdPerMWh)) return null;

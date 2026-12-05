@@ -50,8 +50,9 @@ export function operator(): Party {
 
 export function keyFor(role: AgentRole | "human"): PrivateKey {
   const a = currentAgent();
-  if (a && (role === "buyer" || role === "treasury")) return a.keys[role];
-  if (a && role === "human") throw new Error(`${a.name}: the second vault key is the owner's wallet; it is never on this server`);
+  if (a?.role === "seller" && role === "seller") return a.keys.seller;
+  if (a && a.role !== "seller" && (role === "buyer" || role === "treasury")) return a.keys[role];
+  if (a && a.role !== "seller" && role === "human") throw new Error(`${a.name}: the second vault key is the owner's wallet; it is never on this server`);
   return envKeyFor(role);
 }
 
@@ -62,7 +63,8 @@ export function envKeyFor(role: AgentRole | "human"): PrivateKey {
 
 export function party(role: AgentRole): Party {
   const a = currentAgent();
-  const cacheKey = a && (role === "buyer" || role === "treasury") ? `${a.name}:${role}` : role;
+  const own = a?.role === "seller" ? role === "seller" : !!a && (role === "buyer" || role === "treasury");
+  const cacheKey = own ? `${a!.name}:${role}` : role;
   const hit = cache.get(cacheKey);
   if (hit) return hit;
   const idStr = loadState().accounts[role];

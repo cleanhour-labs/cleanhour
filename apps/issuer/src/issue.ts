@@ -1,6 +1,6 @@
 // Issuer decision for one /issue call. The body carries POINTERS only (plant, hour, meterSeq);
 // the reading itself is read from the plant's meter topic, where only the seller key can post.
-import { cfg, hourEnd, isComplete, parseHour, physics, type Reading } from "@cleanhour/hedera";
+import { hourEnd, isComplete, parseHour, physics, plantSpec, type Reading } from "@cleanhour/hedera";
 import { checkReading, type HourWeather } from "@cleanhour/energy";
 
 export interface IssueItem {
@@ -22,7 +22,7 @@ export const MAX_ITEMS = 6;
 export function parseIssueRequest(body: unknown, now = new Date()): IssueRequest | string {
   const b = body as { plant?: unknown; items?: unknown };
   if (!b || typeof b !== "object") return "body must be JSON";
-  if (typeof b.plant !== "string" || !cfg.plants[b.plant]) return "unknown plant";
+  if (typeof b.plant !== "string" || !plantSpec(b.plant)) return "unknown plant";
   if (!Array.isArray(b.items) || b.items.length < 1 || b.items.length > MAX_ITEMS) return `items must be 1..${MAX_ITEMS}`;
   const items: IssueItem[] = [];
   for (const raw of b.items) {
@@ -72,7 +72,7 @@ export async function decideItem(plant: string, item: IssueItem, d: IssueDeps): 
   const kWh = Number(r.kWh);
   if (!(kWh > 0)) return reject("zero energy");
 
-  const spec = cfg.plants[plant];
+  const spec = plantSpec(plant)!;
   const w = await d.weather(plant, item.hour);
   const check = checkReading({ tech: spec.tech, capacityKw: spec.capacityKw, kWh, ghi: w.ghi, wind80: w.wind80 }, physics);
   const detail = { kWh: r.kWh, avgKw: check.avgKw, limitKw: Number(check.limitKw.toFixed(3)), ghi: w.ghi, wind80: Number(w.wind80.toFixed(2)) };

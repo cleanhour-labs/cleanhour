@@ -22,6 +22,8 @@ import {
   priceUnits,
   physics,
   toUnits,
+  currentSeller,
+  plantSpec,
 } from "@cleanhour/hedera";
 import { weather, type HourWeather } from "@cleanhour/energy";
 import { loadBook, saveBook, type Book } from "./book.ts";
@@ -36,18 +38,28 @@ export function setDishonest(on: boolean) {
 
 // CLEANHOUR_PLANTS=roof-lagos limits a run to some plants (mainnet roof-only minting); default all.
 const only = (process.env.CLEANHOUR_PLANTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-const plants = Object.keys(cfg.plants).filter((p) => !only.length || only.includes(p));
-const seller = party("seller");
-const sellerAudit = loadState().topics.audit.seller!;
+/** The plants this run sells for: a signed-up plant's agent sells only its own plant; the fleet seller sells the fleet. */
+const plantsNow = () => {
+  const own = currentSeller();
+  return own ? [own.name] : Object.keys(cfg.plants).filter((p) => !only.length || only.includes(p));
+};
+const seller = () => party("seller");
+const sellerAudit = () => loadState().topics.audit.seller!;
 const fee = toUnits(cfg.issuanceFeeUSD);
-const pay = payingFetch(seller, fee); // can never pay more than the fee per call
+const payers = new Map<string, ReturnType<typeof payingFetch>>();
+/** x402 payer for the current seller (fleet or plant agent): can never pay more than the fee per call. */
+const pay: ReturnType<typeof payingFetch> = (...args) => {
+  const s = seller();
+  if (!payers.has(s.id.toString())) payers.set(s.id.toString(), payingFetch(s, fee));
+  return payers.get(s.id.toString())!(...args);
+};
 const cacheDir = path.join(ROOT, "state", "weather");
 const key = (plant: string, hour: string) => `${plant}:${hour}`;
 
 async function weatherFor(hours: string[]): Promise<Record<string, Map<string, HourWeather>>> {
   const out: Record<string, Map<string, HourWeather>> = {};
-  for (const p of plants) {
-    const s = cfg.plants[p];
+  for (const p of plantsNow()) {
+    const s = plantSpec(p)!;
     if (s.simulated) out[p] = await weather(s.lat, s.lon, hours, { cacheDir });
   }
   return out;
@@ -57,6 +69,7 @@ async function ensureReading(book: Book, plant: string, hour: string, wx: Map<st
   const k = key(plant, hour);
   if (book.readings[k]) return; // already posted: never post a second reading for an hour
   const r = await computeReading(plant, hour, { weather: wx ?? new Map(), dishonest });
+  if (!r) return; // a push meter sent nothing for this hour (yet): tried again next pass
   const { seq, txId } = await postReading(r);
   book.readings[k] = { seq, kWh: r.kWh, avgW: r.avgW, coveredSec: r.coveredSec, tx: txId };
   const cov = r.coveredSec < 3000 ? ` (coverage ${Math.round(r.coveredSec / 60)} min, measured part only)` : "";
@@ -114,7 +127,7 @@ async function requestIssue(book: Book, plant: string, items: { hour: string; se
     console.log(`    -> ${plant} ${r.hour}: ${r.status}${s.length ? ` ${s.length} cert${s.length > 1 ? "s" : ""} (serials ${s.length > 3 ? `${s[0]}..${s.at(-1)}` : s.join(",")})` : ""}${r.reason ? ` (${r.reason})` : ""}`);
   }
   saveBook(book);
-  await audit(sellerAudit, seller, "seller", "issue.request", `issue:${plant}:${items.map((i) => i.hour).join(",")}`, {
+  await audit(sellerAudit(), seller(), "seller", "issue.request", `issue:${plant}:${items.map((i) => i.hour).join(",")}`, {
     plant,
     hours: items.map((i) => i.hour),
     why,
@@ -136,7 +149,7 @@ async function maybeIssue(book: Book, plant: string, hours: string[], endOfDay: 
       for (const x of q) book.requests[key(plant, x.hour)] = { status: "skipped", reason: d.why };
       saveBook(book);
       console.log(`    skip ${plant} ${q.map((x) => x.hour).join(",")}: ${d.why}`);
-      await audit(sellerAudit, seller, "seller", "issue.skip", `skip:${plant}:${q.map((x) => x.hour).join(",")}`, {
+      await audit(sellerAudit(), seller(), "seller", "issue.skip", `skip:${plant}:${q.map((x) => x.hour).join(",")}`, {
         plant,
         hours: q.map((x) => x.hour),
         worth: fromUnits(q.reduce((a, x) => a + x.value, 0n)),
@@ -158,8 +171,8 @@ async function maybeIssue(book: Book, plant: string, hours: string[], endOfDay: 
 async function preflight(book: Book, hours: string[]) {
   let certs = 0;
   let newReadings = 0;
-  for (const p of plants) {
-    const s = cfg.plants[p];
+  for (const p of plantsNow()) {
+    const s = plantSpec(p)!;
     const wx = s.tech === "solar" ? await weather(s.lat, s.lon, hours, { cacheDir }) : null;
     for (const h of hours) {
       const k = key(p, h);
@@ -190,20 +203,20 @@ export async function processHours(hours: string[], dayHours: string[], endOfDay
   const wx = await weatherFor(hours);
   for (const h of hours) {
     console.log(`\n${h} (Lagos ${lagosRange(h)})`);
-    await Promise.all(plants.map((p) => ensureReading(book, p, h, wx[p])));
+    await Promise.all(plantsNow().map((p) => ensureReading(book, p, h, wx[p])));
     saveBook(book);
-    for (const p of plants) await maybeIssue(book, p, dayHours, false);
+    for (const p of plantsNow()) await maybeIssue(book, p, dayHours, false);
   }
   if (endOfDay) {
     console.log("\nend of Lagos day");
-    for (const p of plants) await maybeIssue(book, p, dayHours, true);
+    for (const p of plantsNow()) await maybeIssue(book, p, dayHours, true);
   }
   return book;
 }
 
 export function summary(book: Book, dayHours: string[]) {
   console.log("\nsummary");
-  for (const p of plants) {
+  for (const p of plantsNow()) {
     const c = { readings: 0, issued: 0, rejected: 0, skipped: 0, zero: 0, waiting: 0 };
     for (const h of dayHours) {
       const r = book.readings[key(p, h)];

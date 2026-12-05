@@ -47,11 +47,11 @@ export async function send(account: PrivateKeyAccount, label: string, address: s
   return rc;
 }
 
-const read = <T>(address: string, abi: unknown, functionName: string, args: unknown[] = []) =>
+export const read = <T>(address: string, abi: unknown, functionName: string, args: unknown[] = []) =>
   pc.readContract({ address: address as Hex, abi: abi as Abi, functionName, args }) as Promise<T>;
 
 /** Deterministic proxy salt: the same purpose always predicts the same address, so a re-run finds it. */
-async function deployProxy(me: PrivateKeyAccount, purpose: string, impl: string, initData: Hex, log: Log): Promise<string> {
+export async function deployProxy(me: PrivateKeyAccount, purpose: string, impl: string, initData: Hex, log: Log): Promise<string> {
   const salt = BigInt(keccak256(toHex(`cleanhour:${purpose}`)));
   const predicted = await read<string>(ENS.factory, ABI.Factory, "predictProxyAddress", [me.address, salt]);
   const code = await pc.getCode({ address: predicted as Hex });

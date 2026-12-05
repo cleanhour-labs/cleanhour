@@ -22,6 +22,8 @@ import {
   sellerCosign,
   toUnits,
   verifyMyScheduledLegs,
+  currentSeller,
+  plantSpec,
 } from "@cleanhour/hedera";
 import { MarketReader, marketTopic, offerId, postMarket, priceOffer, type Accept, type Offer } from "@cleanhour/market";
 import { loadBook } from "./book.ts";
@@ -35,7 +37,10 @@ export interface MarketBook {
 
 /** Who sells on the market: the seller (generation plants) or the battery (storage). Each has its own book. */
 export type Side = "seller" | "battery";
-const fileOf = (side: Side) => path.join(ROOT, "state", `${cfg.network}-${side}-market.json`);
+const fileOf = (side: Side) => {
+  const own = side === "seller" ? currentSeller()?.name : undefined;
+  return own ? path.join(ROOT, "state", cfg.network, "books", `${own}-market.json`) : path.join(ROOT, "state", `${cfg.network}-${side}-market.json`);
+};
 export const loadMarketBook = (side: Side = "seller"): MarketBook =>
   fs.existsSync(fileOf(side)) ? JSON.parse(fs.readFileSync(fileOf(side), "utf8")) : { offers: {}, sales: {}, handled: {} };
 export function saveMarketBook(b: MarketBook, side: Side = "seller") {
@@ -76,7 +81,8 @@ export async function postOffers(hours: string[], dayHours: string[], log = cons
   );
   let posted = 0;
   let lastSeq = 0;
-  for (const plant of Object.keys(cfg.plants)) {
+  const own = currentSeller()?.name;
+  for (const plant of own ? [own] : Object.keys(cfg.plants)) {
     for (const hour of hours) {
       const req = book.requests[key(plant, hour)];
       const reading = book.readings[key(plant, hour)];
@@ -96,7 +102,7 @@ export async function postOffers(hours: string[], dayHours: string[], log = cons
           type: "offer",
           offerId: offerId(plant, hour, serial),
           plant,
-          zone: cfg.plants[plant].zone,
+          zone: plantSpec(plant)!.zone,
           hour,
           serial,
           kWh: chunks[n],
