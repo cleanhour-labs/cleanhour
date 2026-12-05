@@ -45,7 +45,8 @@ export async function Shell({ children }: { children: React.ReactNode }) {
       <div className="mx-auto max-w-[1440px] md:p-4 lg:p-6">
         <SideFrame closed={closed}>
           <aside id="sidebar" className="hidden min-w-0 border-r line bg-sunk/50 lg:block lg:rounded-l-[var(--radius-window)]">
-            <div className="sticky top-6 flex h-[calc(100dvh-3rem)] flex-col px-4 pt-5 pb-4 group-data-[side=closed]/side:px-3">
+            {/* z-20: sticky makes its own layer, so the account menu must sit above the content column's swatches. */}
+            <div className="sticky top-6 z-20 flex h-[calc(100dvh-3rem)] flex-col px-4 pt-5 pb-4 group-data-[side=closed]/side:px-3">
               <div className="flex items-center justify-between gap-2 pb-6 pl-2.5 group-data-[side=closed]/side:flex-col group-data-[side=closed]/side:gap-4 group-data-[side=closed]/side:pl-0">
                 <Brand rail />
                 <SideToggle />
