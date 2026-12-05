@@ -1,5 +1,7 @@
 import Link from "next/link";
-import { privyAppId, safeNext } from "@/lib/auth";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { SESSION_COOKIE, privyAppId, safeNext, verifyPrivyToken } from "@/lib/auth";
 import { Mark } from "@/components/mark";
 import { LoginPanel, type AuthMode } from "@/components/login-panel";
 
@@ -26,6 +28,10 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
   const next = safeNext(typeof sp.next === "string" ? sp.next : undefined);
   const signout = sp.signout === "1";
   const mode: AuthMode = sp.mode === "signup" ? "signup" : "signin";
+  // Already signed in: skip the page and Privy's start-up, go straight on.
+  const appId = privyAppId();
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!signout && appId && token && (await verifyPrivyToken(token, appId))) redirect(next);
   return (
     <div className="flex min-h-dvh flex-col bg-paper">
       <header className="mx-auto flex h-16 w-full max-w-[1000px] items-center px-5 md:h-20 md:px-0">
@@ -78,7 +84,7 @@ export default async function Login({ searchParams }: { searchParams: Promise<Re
               <DayStrip />
             </div>
             <div className="w-full max-w-[440px]">
-              <LoginPanel appId={privyAppId()} next={next} signout={signout} mode={mode} />
+              <LoginPanel appId={appId} next={next} signout={signout} mode={mode} />
             </div>
           </section>
         </div>

@@ -68,7 +68,7 @@ function Avatar({ size }: { size: number }) {
 }
 
 function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, net, place }: Props) {
-  const { ready, authenticated, user } = usePrivy();
+  const { ready, authenticated, user, logout } = usePrivy();
   const wallets = (user?.linkedAccounts ?? []).filter((a) => a.type === "wallet" && "chainType" in a && a.chainType === "ethereum") as { address: string; walletClientType?: string }[];
   const w = wallets.find((a) => a.walletClientType !== "privy") ?? wallets.find((a) => a.walletClientType === "privy");
   const addr = w?.address?.toLowerCase();
@@ -77,6 +77,7 @@ function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, net,
   const [fund, setFund] = useState(false);
   const closeFund = useCallback(() => setFund(false), []);
   const [copied, setCopied] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const { closed } = useSide();
   const rail = place === "side" && closed;
@@ -112,13 +113,22 @@ function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, net,
       </Link>
     );
   const how = w.walletClientType && w.walletClientType !== "privy" ? `${w.walletClientType} wallet` : "Privy wallet";
-  const status = bal === null ? "Reading balance" : bal === "none" ? `No ${netLabel} account yet` : (bal.account ?? "");
+  const status = leaving ? "Signing out" : bal === null ? "Reading balance" : bal === "none" ? `No ${netLabel} account yet` : (bal.account ?? "");
   const copy = async (key: string, text: string) => {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(key);
       setTimeout(() => setCopied(null), 1500);
     } catch {}
+  };
+  // Sign out here, where Privy is already running: clear our cookie and Privy's session together, then load /login
+  // fresh so no signed-in state survives in memory.
+  const signOut = async () => {
+    if (leaving) return;
+    setLeaving(true);
+    setOpen(false);
+    await Promise.allSettled([fetch("/api/session", { method: "DELETE" }), logout()]);
+    window.location.replace("/login");
   };
   const addHbar = () => {
     setOpen(false);
@@ -228,10 +238,10 @@ function AccountMenuInner({ mirror, explorer, netLabel, usdToken, usdLabel, net,
                 Open on HashScan
               </a>
             ) : null}
-            <Link role="menuitem" href="/login?signout=1" className="flex items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-[14px] text-ink hover:bg-sunk">
+            <button type="button" role="menuitem" onClick={signOut} className="flex items-center gap-2.5 rounded-[8px] px-2.5 py-2 text-left text-[14px] text-ink hover:bg-sunk">
               <LogOut size={15} strokeWidth={1.6} aria-hidden="true" />
               Sign out
-            </Link>
+            </button>
           </div>
         </div>
       ) : null}
