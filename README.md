@@ -180,7 +180,16 @@ Meter keys keep their own per-key grants (`meter-topic`, `last-reading`). Both l
 
 These are the **main** names (`<agent>.cleanhour.eth`), which carry the Hedera mainnet agents; the testnet names under `test.cleanhour.eth` stay with the name owner.
 
-**Status (4 Dec):** governance is set up and verified; the EOA still holds its direct write roles until they are revoked (next step). After that, records on the main names change only through the Accounts.
+**Status (5 Dec):** governance is set up and verified, and the name owner's (EOA's) direct `SET_TEXT` / `SET_DATA` are revoked on all six main resolvers (`pnpm gov:revoke`, which checks governance first and verifies after; a direct `setText` from the EOA now reverts). Records on the main names change only through the Routine / Sensitive Accounts and the meter keys' per-key grants. The EOA **keeps its admin roles as a break-glass key**: it can grant and revoke roles (including granting itself write access back in an emergency), so losing the Accounts' keys never locks the names.
+
+| Revoke (EOA direct writes) | Tx |
+|---|---|
+| issuer.cleanhour.eth | [0x2a2c03…](https://sepolia.etherscan.io/tx/0x2a2c033dbc8c96e0ed79d864e8db53d10668785c90c7b48255334e20e0a0f00c) |
+| dc-lagos.cleanhour.eth | [0x809726…](https://sepolia.etherscan.io/tx/0x80972690a937f34426f11d186ce37a971d6281d7ef99dc8d2f8ae6961b3c2dd7) |
+| roof-lagos.cleanhour.eth | [0x107e63…](https://sepolia.etherscan.io/tx/0x107e6316240b2df8206d4cf059a7d265ebdbb1de2005a6ca1d110805bf4edf5b) |
+| solar-sim.cleanhour.eth | [0xae5c79…](https://sepolia.etherscan.io/tx/0xae5c79c1a58908f258b5bf2ebf92e721f8b5c7cfc851104f58ff3f860a284b25) |
+| wind-sim.cleanhour.eth | [0x66c912…](https://sepolia.etherscan.io/tx/0x66c91229b75188f61ea452e27671e818bbd9ad08e6d2048f375b970758f056c8) |
+| battery.cleanhour.eth | [0x904d60…](https://sepolia.etherscan.io/tx/0x904d60820d218bb575e4d2047fe8ab9cf319741190d94d122cba67a39b951bb4) |
 
 **Break-glass:** the name owner's EOA keeps its **admin** roles on every resolver. It can re-grant itself a write role in an emergency (for example if the Accounts' owner key were lost), so the fleet can't be locked out; that power is deliberate and documented here.
 

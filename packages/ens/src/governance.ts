@@ -442,3 +442,58 @@ export async function revokeTestnetMeterKeys(log: Log) {
     }
   }
 }
+
+// ---- revoke the EOA's direct writes (break-glass admin stays) ----
+
+/**
+ * After governance is verified: take the name owner's (EOA's) own root SET_TEXT and SET_DATA on every main resolver,
+ * so records change only through the Routine / Sensitive Accounts and the meter keys' per-key grants.
+ * The EOA KEEPS the admin bits (role << 128): it can still grant and revoke, and could grant itself back
+ * in an emergency. That is the documented break-glass key. Idempotent: a resolver already revoked is skipped.
+ */
+export async function revokeEoaWrites(gov: GovState, log: Log, opts: { dryRun?: boolean } = {}) {
+  const ens = loadEns("main");
+  const me = owner();
+  const bits = RES.SET_TEXT | RES.SET_DATA;
+  const has = (r: Hex, bm: bigint) => pc.readContract({ address: r, abi: ABI.Resolver as Abi, functionName: "hasRootRoles", args: [bm, me.address] }) as Promise<boolean>;
+  for (const sub of SUBNAMES) {
+    const name = fullName(ens, sub);
+    const r = ens.subnames[sub]!.resolver! as Hex;
+    const text = await has(r, RES.SET_TEXT);
+    const data = await has(r, RES.SET_DATA);
+    if (!text && !data) {
+      log(`  ${name}: EOA has no direct writes (already revoked)`);
+      continue;
+    }
+    if (opts.dryRun) {
+      log(`  ${name}: would revoke EOA ${[text && "SET_TEXT", data && "SET_DATA"].filter(Boolean).join(" + ")} (admin kept)`);
+      continue;
+    }
+    const { request } = await pc.simulateContract({ account: me, address: r, abi: ABI.Resolver as Abi, functionName: "revokeRootRoles", args: [bits, me.address] });
+    const hash = await walletFor(me).writeContract(request);
+    await confirm(`${name}: revoke EOA SET_TEXT + SET_DATA`, hash, null, log);
+    (gov.revoked ??= {})[name] = etherscanTx(hash);
+  }
+}
+
+/** The EOA cannot write any record directly, but still holds the admin bits (break-glass). */
+export async function verifyEoaRevoked(log: Log): Promise<boolean> {
+  const ens = loadEns("main");
+  const me = owner();
+  let ok = true;
+  for (const sub of SUBNAMES) {
+    const name = fullName(ens, sub);
+    const r = ens.subnames[sub]!.resolver! as Hex;
+    const read = (bm: bigint) => pc.readContract({ address: r, abi: ABI.Resolver as Abi, functionName: "hasRootRoles", args: [bm, me.address] }) as Promise<boolean>;
+    const [text, data, adminText, adminData] = await Promise.all([read(RES.SET_TEXT), read(RES.SET_DATA), read(RES.SET_TEXT << 128n), read(RES.SET_DATA << 128n)]);
+    // And for real: a direct setText from the EOA must revert.
+    const blocked = await pc
+      .simulateContract({ account: me, address: r, abi: ABI.Resolver as Abi, functionName: "setText", args: [dnsEncode(name), "hedera-account", "hedera:mainnet:0.0.1"] })
+      .then(() => false)
+      .catch(() => true);
+    const good = !text && !data && adminText && adminData && blocked;
+    if (!good) ok = false;
+    log(`  ${good ? "ok  " : "FAIL"} ${name}: direct SET_TEXT ${text}, SET_DATA ${data}, admin kept ${adminText && adminData}, EOA setText reverts ${blocked}`);
+  }
+  return ok;
+}
