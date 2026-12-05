@@ -2,6 +2,7 @@
 // the reading itself is read from the plant's meter topic, where only the seller key can post.
 import { hourEnd, isComplete, parseHour, physics, plantSpec, type Reading } from "@cleanhour/hedera";
 import { checkReading, type HourWeather } from "@cleanhour/energy";
+import { crossCheck } from "@cleanhour/paid";
 
 export interface IssueItem {
   hour: string;
@@ -49,6 +50,8 @@ export interface IssueDeps {
   seqUsed(plant: string, hour: string, seq: number): Promise<boolean>;
   weather(plant: string, hour: string): Promise<HourWeather>;
   mint(plant: string, hour: string, kWh: string, seq: number): Promise<{ serials: number[]; duplicate: boolean; tx?: string }>;
+  /** Independent hourly weather bought from WeatherXM (x402 on Base) for the cross-check; absent in tests/replays. */
+  observed?(plant: string, hour: string): Promise<{ obs: { uvMax: number; windMaxKmh: number } } | { unavailable: string }>;
 }
 
 export async function decideItem(plant: string, item: IssueItem, d: IssueDeps): Promise<ItemResult> {
@@ -77,6 +80,16 @@ export async function decideItem(plant: string, item: IssueItem, d: IssueDeps): 
   const check = checkReading({ tech: spec.tech, capacityKw: spec.capacityKw, kWh, ghi: w.ghi, wind80: w.wind80 }, physics);
   const detail = { kWh: r.kWh, avgKw: check.avgKw, limitKw: Number(check.limitKw.toFixed(3)), ghi: w.ghi, wind80: Number(w.wind80.toFixed(2)) };
   if (!check.ok) return reject(check.reason, detail);
+
+  // Second, independent source: what WeatherXM's stations observed. Only clear contradictions are refused; when it
+  // is unavailable the physics check above still stands.
+  if (d.observed && (spec.tech === "solar" || spec.tech === "wind")) {
+    const o = await d.observed(plant, item.hour);
+    if ("obs" in o) {
+      const x = crossCheck({ tech: spec.tech, capacityKw: spec.capacityKw, kWh }, o.obs);
+      if (!x.ok) return reject(x.reason, { ...detail, weatherxm: o.obs });
+    }
+  }
 
   const m = await d.mint(plant, item.hour, r.kWh, item.meterSeq);
   return m.duplicate ? { ...base, status: "duplicate", serials: m.serials } : { ...base, status: "issued", serials: m.serials, tx: m.tx };

@@ -105,6 +105,7 @@ Also:
    - Solar: average kW ≤ capacity × (sunlight W/m² / 1000) × 1.3 + 0.05 kW. At night the sunlight term is zero, so night "solar" is rejected.
    - Wind: average kW ≤ capacity × power curve(wind speed at 80 m) × 1.3 + 0.05 kW.
    - It also rejects output over capacity, a reading posted before its hour ended, a meter reading already used, and a second reading for an hour already certified.
+   - **A second, independent source it pays for:** the issuer buys WeatherXM's hourly weather for the plant's area (their station network and forecast models) over x402, 0.001 USDC on Base per location per day, cached. A solar claim over 20 % of capacity in an hour WeatherXM shows with UV 0 is refused, and so is (very conservatively) a wind claim over 50 % of capacity in dead-calm air. Every purchase is on the issuer's audit topic with its Base transaction. Open-Meteo still sets the physics limit; if WeatherXM is unavailable, that check stands alone.
 4. **Mint.** A passing hour becomes one NFT, `<plant>:<hour>:<kWh>kWh:<meterSeq>`, delivered to the seller. A failing hour is not minted, and the reason goes to the issuer's audit topic. The fee is kept either way.
 
 Hours are UTC and labelled by their start (`2026-12-04T12Z` = 12:00-13:00 UTC = 13:00-14:00 Lagos).

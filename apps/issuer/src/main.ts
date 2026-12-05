@@ -37,6 +37,7 @@ import {
   listAgents,
 } from "@cleanhour/hedera";
 import { weather } from "@cleanhour/energy";
+import { hourObservation, wxmDay } from "@cleanhour/paid";
 import { MarketReader, parseSupplyQuery, supplyView, type Offer } from "@cleanhour/market";
 import path from "node:path";
 import { decideItem, parseIssueRequest, type IssueDeps, type ItemResult } from "./issue.ts";
@@ -69,6 +70,16 @@ const deps: IssueDeps = {
   weather: async (plant, hour) => {
     const p = plantSpec(plant)!;
     return (await weather(p.lat, p.lon, [hour], { cacheDir })).get(hour)!;
+  },
+  observed: async (plant, hour) => {
+    const p = plantSpec(plant)!;
+    const day = await wxmDay(p.lat, p.lon, hour.slice(0, 10), cacheDir, console.log);
+    if ("unavailable" in day) return day;
+    // A fresh purchase goes on the issuer's audit trail with its Base payment.
+    if (day.tx && Date.now() - Date.parse(day.fetchedAt) < 60_000)
+      await audit(auditTopic, issuer, "issuer", "weather.bought", `wxm:${day.lat}:${day.lon}:${day.date}:${day.fetchedAt}`, { source: "WeatherXM", via: "x402 on Base", lat: day.lat, lon: day.lon, date: day.date, hours: day.hours.length, costUSD: fromUnits(BigInt(day.units ?? "0")), baseTx: day.tx });
+    const obs = hourObservation(day, null, hour);
+    return obs ? { obs } : { unavailable: `WeatherXM has no observation for ${hour}` };
   },
   mint: async (plant, hour, kWh, seq) => {
     // A signed-up plant's certificates go to its own seller agent; fleet plants to the fleet seller.

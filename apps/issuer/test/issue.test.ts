@@ -86,3 +86,15 @@ describe("request validation", () => {
     expect(parseIssueRequest(body, now)).toBeTypeOf("string");
   });
 });
+
+describe("WeatherXM cross-check (independent observations, bought over x402)", () => {
+  it("a reading physics allows but WeatherXM contradicts (UV 0 all hour) is refused and nothing is minted", async () => {
+    const { d, minted } = deps({ observed: async () => ({ obs: { uvMax: 0, windMaxKmh: 5 } }) });
+    expect(await decideItem("solar-sim", { hour, meterSeq: 5 }, d)).toMatchObject({ status: "rejected", reason: /WeatherXM shows UV 0/ });
+    expect(minted).toEqual([]);
+  });
+  it("agreeing observations pass; when WeatherXM is unavailable the physics check alone decides", async () => {
+    expect((await decideItem("solar-sim", { hour, meterSeq: 5 }, deps({ observed: async () => ({ obs: { uvMax: 8, windMaxKmh: 10 } }) }).d)).status).toBe("issued");
+    expect((await decideItem("solar-sim", { hour, meterSeq: 5 }, deps({ observed: async () => ({ unavailable: "daily limit" }) }).d)).status).toBe("issued");
+  });
+});

@@ -321,6 +321,9 @@ importers:
       '@cleanhour/market':
         specifier: workspace:*
         version: link:../../packages/market
+      '@cleanhour/paid':
+        specifier: workspace:*
+        version: link:../../packages/paid
       '@hiero-ledger/sdk':
         specifier: 2.91.0
         version: 2.91.0

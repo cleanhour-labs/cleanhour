@@ -41,6 +41,8 @@ export function summary(e: AuditEntry): string {
       return `Topped up its fee float with ${usd("amount")}`;
     case "bid":
       return `Bid ${usd("bidUSD")} (${s("premiumPct")}% over asking ${usd("askUSD")}, worth up to ${usd("valueUSD")}): ${s("why").slice(0, 110)}`;
+    case "weather.bought":
+      return `Bought WeatherXM weather for ${s("lat")}, ${s("lon")} on ${s("date")} (${s("hours")} hours, ${usd("costUSD")} over x402 on Base)`;
     case "lost":
       return `Lost ${s("hour")} to another buyer's earlier accept (${serials()}, ${usd("priceUSD")}): ${s("reason").slice(0, 90)}`;
     case "treasury.withdraw":
