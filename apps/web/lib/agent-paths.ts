@@ -2,7 +2,7 @@
 const NAME = "[a-z0-9](?:[a-z0-9-]{1,22}[a-z0-9])";
 const ALLOWED = [
   /^GET me$/,
-  /^POST join\/(?:buyer|buyer\/owner|seller)$/,
+  /^POST join\/(?:buyer|buyer\/owner|seller|seller\/check)$/,
   /^POST approve\/(?:prepare|submit)$/,
   new RegExp(`^(?:GET|POST) plants\\/${NAME}\\/withdraw$`),
   new RegExp(`^(?:GET|POST) agents\\/${NAME}\\/allowance$`),

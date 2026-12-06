@@ -25,10 +25,12 @@ Anyone can add a **buyer agent** or a **plant** from the website, signed in with
 |---|---|---|
 | **Buyer agent** | We create the agent, a treasury it spends from by allowance, and a 2-of-2 vault (agent + your wallet), and fund them with test USD | **Nothing of yours is held.** Your HashPack creates the agent and gives it a few HBAR for its own fees, then allows it to spend up to 7 days of your budget in USDC. Large buys are scheduled from your own account, so they need your signature |
 | **Large buys** | Wait for one click: your Privy wallet signs the raw Hedera hash (we pay the fee), or your HashPack signs natively | HashPack signs natively |
-| **Plant** | Meter: simulated, push (your meter sends hourly kWh with a private token), or a Deye station shared with us | Deye station shared with us only (vendor-verified). Enode "connect your inverter": coming soon |
+| **Plant** | Meter: simulated, push (your meter sends hourly kWh with a private token), or a Deye station shared with us | Deye station shared with us only (vendor-verified). Before anything is created or funded, the station must answer on Deye through our account and must not already be selling as another plant. Enode "connect your inverter": coming soon |
 | **Plant identity** | `<plant>.test.cleanhour.eth`, its own resolver and a meter key that may write only `meter-topic` and `last-reading` | `<plant>.cleanhour.eth`, same |
 
-**Competing buyers.** All signed-up buyers act at the same moment on the same offers. The seller sells each certificate to the **first accept** on the market topic and declines the rest; the losing buyer writes a `lost` entry to its own audit topic and tries its next-best certificates. A small buyer (a home, 0.5 kWh an hour) takes the cheapest certificate that covers it, often a rooftop's, instead of overbuying a 100 kWh one.
+**Competing buyers.** All signed-up buyers act at the same moment on the same offers. The seller holds a 30-second sealed-bid window and sells each certificate to the best bid (see [The market](#the-market)), declining the rest; the losing buyer writes a `lost` entry to its own audit topic and tries its next-best certificates. A small buyer (a home, 0.5 kWh an hour) takes the cheapest certificate that covers it, often a rooftop's, instead of overbuying a 100 kWh one.
+
+**More inverters.** On mainnet a plant must be read from its inverter maker's cloud, so a number typed by hand can't sell for real money. Deye is first; we're working on more inverter brands common on Nigerian rooftops (and Enode, which connects many of them through one API), so most home and business systems can join.
 
 Limits: an invite code, 5 sign-ups an hour and 30 a day, at most 10 buyers and 10 plants per network, locations rounded and limited to the Lagos zone. How each meter connects: [/docs](https://cleanhour.kingizie.tech/docs) on the site.
 

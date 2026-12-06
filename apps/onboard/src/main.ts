@@ -14,7 +14,7 @@ import { ownerJoinStep } from "./owner-join.ts";
 import { WithdrawError, destinationWallets, ownAccount, ownedPlant, preview, withdraw } from "./withdraw.ts";
 import { AllowanceError, allowanceParties, confirmChange, current as currentAllowance, parseDays, prepareChange } from "./allowance.ts";
 import crypto from "node:crypto";
-import { createPlant, parsePlant, PlantError, pushTokenHash, queueBuyerEns, resumeEns, sourcesAllowed } from "./plants.ts";
+import { checkStation, createPlant, parsePlant, PlantError, pushTokenHash, queueBuyerEns, resumeEns, sourcesAllowed } from "./plants.ts";
 import { hourLabel, isComplete, loadPlant, parseHour, registeredPlants, savePushed, type PlantRecord } from "@cleanhour/hedera";
 
 const appId = process.env.PRIVY_APP_ID?.trim() ?? "";
@@ -38,6 +38,7 @@ async function userOf(req: Request): Promise<string | null> {
 }
 
 const joinHour = new Limiter(5, 3_600_000);
+const checkLimit = new Limiter(6, 60_000); // station checks per person per minute (each may cost a Deye call)
 const joinDay = new Limiter(30, 86_400_000);
 const perUser = new Limiter(30, 60_000);
 const creating = new Set<string>();
@@ -162,6 +163,24 @@ app.get("/api/me", auth, async (_req, res) => {
   const owner = ownerHash(res.locals.user);
   const fleet = await fleetFor(res.locals.user as string);
   res.json({ agents: listAgents({ all: true }).filter((r) => r.owner === owner).map(publicView), plants: [...fleet, ...registeredPlants().filter((r) => r.owner === owner).map(plantView)] });
+});
+
+// Step 1 of a plant sign-up, so the page can say what it's waiting on: the form's rules and (for Deye) that the
+// station is real, shared with us and not already selling. Nothing is created or spent. Sign-up re-checks.
+app.post("/api/join/seller/check", auth, async (req, res) => {
+  const b = req.body as { invite?: unknown; plant?: unknown };
+  if (typeof b.invite !== "string" || b.invite !== invite) return void res.status(401).json({ error: "wrong invite code" });
+  if (!checkLimit.take(res.locals.user as string)) return void res.status(429).json({ error: "too many checks: wait a minute" });
+  try {
+    const input = parsePlant(b.plant);
+    if (!sourcesAllowed().includes(input.source)) throw new PlantError(403, "that meter type is not allowed on this network");
+    const taken = loadPlant(input.name);
+    if (taken && taken.owner !== ownerHash(res.locals.user as string)) throw new PlantError(409, "that name is taken");
+    await checkStation(input);
+    res.json({ ok: true });
+  } catch (e) {
+    res.status(e instanceof PlantError ? e.status : 400).json({ error: (e as Error).message });
+  }
 });
 
 app.post("/api/join/seller", auth, async (req, res) => {

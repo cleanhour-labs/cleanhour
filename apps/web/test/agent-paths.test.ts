@@ -8,6 +8,7 @@ test("only the listed signed-in calls are forwarded", () => {
     ["POST", "join/buyer"],
     ["POST", "join/buyer/owner"],
     ["POST", "join/seller"],
+    ["POST", "join/seller/check"],
     ["POST", "approve/prepare"],
     ["POST", "approve/submit"],
     ["GET", "plants/ade-roof/withdraw"],

@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowUpRight, Check, Cpu, Plug, Radio, Sparkles, Sun, Wind } from "lucide-react";
+import { ArrowUpRight, Check, Cpu, Plug, Radio, Sparkles, Sun, Wind, Loader2 } from "lucide-react";
 import { EnodeMark } from "@/components/enode-mark";
 import { NeedsPrivy } from "@/components/privy-root";
 import { usePrivyWallet } from "@/lib/privy-wallet";
@@ -41,18 +41,19 @@ function PlantFormInner({ net, shareAccount }: { net: "testnet" | "mainnet"; sha
   const [source, setSource] = useState<Source>(allowed[0]);
   const [station, setStation] = useState("");
   const [invite, setInvite] = useState("");
-  const [state, setState] = useState<{ k: "idle" | "busy" | "error"; msg?: string }>({ k: "idle" });
+  const [state, setState] = useState<{ k: "idle" | "busy" | "error"; msg?: string; step?: 1 | 2 }>({ k: "idle" });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!w.authenticated) return w.login();
     try {
-      setState({ k: "busy", msg: "Creating its seller agent and meter on Hedera" });
       const [place, lat, lon] = AREAS[area];
-      const r = await w.call<{ name: string; pushToken?: string }>("join/seller", {
-        invite,
-        plant: { name, tech, capacityKw: Number(cap), lat, lon, place, source, ...(source === "deye" ? { stationId: station } : {}) },
-      });
+      const body = { invite, plant: { name, tech, capacityKw: Number(cap), lat, lon, place, source, ...(source === "deye" ? { stationId: station } : {}) } };
+      // Two steps the person can see: the check (nothing is created), then the plant's agent on Hedera.
+      setState({ k: "busy", msg: source === "deye" ? "Checking your station on Deye Cloud" : "Checking your details", step: 1 });
+      await w.call("join/seller/check", body);
+      setState({ k: "busy", msg: "Creating its seller agent and meter on Hedera", step: 2 });
+      const r = await w.call<{ name: string; pushToken?: string }>("join/seller", body);
       // The push token is shown once, on the plant page, then forgotten by this browser.
       if (r.pushToken) sessionStorage.setItem(`push:${r.name}`, r.pushToken);
       router.push(`/seller/${r.name}?new=1`);
@@ -164,8 +165,16 @@ function PlantFormInner({ net, shareAccount }: { net: "testnet" | "mainnet"; sha
           <input value={invite} onChange={(e) => setInvite(e.target.value.slice(0, 64))} autoComplete="off" required />
         </label>
         <button type="submit" disabled={state.k === "busy" || !w.ready} className="approve-btn w-full sm:w-fit">
-          {!w.authenticated ? "Sign in to continue" : state.k === "busy" ? state.msg : "Add my plant"}
+          {!w.authenticated ? "Sign in to continue" : state.k === "busy" ? "Working on it" : "Add my plant"}
         </button>
+        {state.k === "busy" ? (
+          <p role="status" aria-live="polite" className="flex items-center gap-2 text-[13px] text-ink-2">
+            <Loader2 size={15} strokeWidth={1.8} className="motion-safe:animate-spin" aria-hidden="true" />
+            <span className="num text-muted">Step {state.step ?? 1} of 2</span> {state.msg}
+            {state.step === 1 && source === "deye" ? <span className="text-muted">(can take a few seconds)</span> : null}
+            {state.step === 2 ? <span className="text-muted">(up to 30 seconds)</span> : null}
+          </p>
+        ) : null}
         {state.k === "error" ? <p className="text-[13px] text-coral-text">{state.msg}</p> : null}
         <ol className="grid gap-2 border-t line pt-4 text-[12px] text-muted sm:grid-cols-3">
           {["Its own seller agent is created in seconds", "Every hour: a reading, a certificate, an offer", "Buyers buy it; you earn into its account"].map((t, i) => (

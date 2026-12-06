@@ -1,6 +1,7 @@
 // Sign-up for a plant: its seller agent (account + key on this server), meter and audit topics, a little funding,
 // then its ENS name (async, one Sepolia job at a time). Idempotent by name and resumable: each step is saved before
 // the next. Meter sources and funding come from the network config (real money: vendor-read meters only).
+import { stationLatest } from "../../seller/src/deye.ts";
 import crypto from "node:crypto";
 import { AccountCreateTransaction, AccountId, Hbar, TopicCreateTransaction, TransferTransaction } from "@hiero-ledger/sdk";
 import {
@@ -89,6 +90,7 @@ export async function createPlant(input: PlantInput, ownerId: string, log: (s: s
   let r = loadPlant(input.name);
   if (r?.status === "active") return { plant: r };
   if (!r && registeredPlants().filter((x) => x.status !== "retired").length >= MAX_PLANTS) throw new PlantError(429, `the market has its ${MAX_PLANTS} plants`);
+  if (!r) await checkStation(input); // before any account is created or funded
   let pushToken: string | undefined;
   r ??= {
     v: 1,
@@ -202,3 +204,32 @@ export function resumeEns(log: (s: string) => void = console.log) {
   for (const p of registeredPlants()) if (p.status === "active" && p.ens?.status !== "done") queueEns(p.name, log);
   for (const b of listAgents()) if (b.ens?.status !== "done") queueBuyerEns(b.name, log);
 }
+
+/**
+ * A Deye plant is checked before we spend anything on it: the station must answer on Deye through our account (so it
+ * is real and shared with us), and must not already be selling as another plant or as our own roof (the same sunlight
+ * would be certified twice). Errors never say whose station it is.
+ */
+export async function checkStation(
+  input: Pick<PlantInput, "name" | "source" | "stationId">,
+  deps: { latest: (id: string) => Promise<unknown>; plants: () => PlantRecord[]; fleetStation: () => string | undefined } = {
+    latest: stationLatest,
+    plants: registeredPlants,
+    fleetStation: () => process.env.DEYE_STATION_ID?.trim(),
+  },
+): Promise<void> {
+  if (input.source !== "deye" || !input.stationId) return;
+  const id = input.stationId;
+  const taken = id === deps.fleetStation() || deps.plants().some((p) => p.name !== input.name && p.status !== "retired" && p.meter.stationId === id);
+  if (taken) throw new PlantError(409, "that Deye station is already selling on Cleanhour as another plant");
+  let seen: unknown;
+  try {
+    seen = await deps.latest(id);
+  } catch (e) {
+    const m = String((e as Error).message);
+    if (/ code /.test(m)) throw new PlantError(400, "we can't see that Deye station: in Deye Cloud, share it (view only) with our Deye account, wait a minute, then try again");
+    throw new PlantError(503, "Deye didn't answer: try again in a minute");
+  }
+  if (!seen) throw new PlantError(400, "we can't read that Deye station yet: check it's shared with our Deye account and the inverter is online, then try again");
+}
+
