@@ -39,9 +39,21 @@ export async function receiptOf(txId: string): Promise<{ status: string; account
     return { status: r.status.toString(), accountId: r.accountId?.toString() };
   } catch (e) {
     const s = String((e as Error).message);
-    if (/RECEIPT_NOT_FOUND|not found|INVALID_TRANSACTION_ID/i.test(s)) return null;
+    if (/RECEIPT_NOT_FOUND|not found|INVALID_TRANSACTION_ID/i.test(s)) return fromMirror(txId);
     throw e;
   }
+}
+export /**
+ * Receipts live only ~3 minutes on the network. When the page lost the wallet's answer and the person retries later,
+ * the mirror node (which keeps every transaction) tells us whether the step already landed, so it is never redone.
+ */
+async function fromMirror(txId: string): Promise<{ status: string; accountId?: string } | null> {
+  const [acct, ts] = txId.split("@");
+  if (!acct || !ts || !/^0\.0\.\d+$/.test(acct) || !/^\d+\.\d+$/.test(ts)) return null;
+  const t = await mirror.get<{ transactions?: { result?: string; entity_id?: string | null; scheduled?: boolean }[] }>(`/transactions/${acct}-${ts.replace(".", "-")}`).catch(() => null);
+  const hit = t?.transactions?.find((x) => !x.scheduled);
+  if (!hit?.result) return null;
+  return { status: hit.result, accountId: hit.entity_id ?? undefined };
 }
 export const ageSec = (txId: string) => Date.now() / 1000 - Number(txId.split("@")[1]);
 
