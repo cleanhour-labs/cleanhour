@@ -380,3 +380,12 @@ test("a network where the agents have not run yet shows blank hours, not dirty o
   assert.ok(past.length > 0);
   assert.ok(past.every((h) => h.state === "future"));
 });
+
+test("an hour covered by a vendor-read signed-up plant shows as real, not simulated", () => {
+  const signed = input({ buyer: [ev(BUYER, "2026-12-04T10:20:00Z", "schedule.approved", "approved:0.0.9001", { scheduleId: "0.0.9001", tx: tx(2), by: "human" })] });
+  const before = lagos(buildLive(signed), 10);
+  assert.equal(before.state, "bought");
+  const plant = before.decision.kind === "buy" ? before.decision.plant.split(" + ")[0] : "";
+  assert.ok(plant);
+  assert.equal(lagos(buildLive({ ...signed, realPlants: [plant] }), 10).state, "real");
+});

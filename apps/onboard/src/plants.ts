@@ -143,7 +143,7 @@ export async function createPlant(input: PlantInput, ownerId: string, log: (s: s
       name: r.name,
       owner,
       spec: r.spec,
-      meter: { source: r.meter.source, stationId: r.meter.stationId ?? null },
+      meter: { source: r.meter.source }, // never the Deye station id: this topic is public and permanent
       accounts: r.accounts,
       meterTopic: r.meterTopic,
       funded: { usd: r.fundedUSD, tx: r.txs.fund },

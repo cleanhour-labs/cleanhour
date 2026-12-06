@@ -9,6 +9,7 @@ import { loadIds } from "./ids.ts";
 import { buildLive, readSince } from "./live.ts";
 import { tokenCreatedSec, topicSince } from "./mirror.ts";
 import { NET_COOKIE, NET_INFO, netOf, type Net } from "./network.ts";
+import { fetchPlants } from "./plants.ts";
 import { buildSample } from "./sample.ts";
 import type { DataSet, Ids } from "./types.ts";
 
@@ -19,14 +20,16 @@ async function readLive(net: Net, ids: Ids): Promise<DataSet> {
   // Audit topics outlive a testnet reset, but serials restart with each new collection: read audit
   // entries only from the current collection's creation, so an old run's serial never joins a new one.
   const auditSince = Math.max(since, (await tokenCreatedSec(net, ids.collection)) ?? 0);
-  const [buyer, issuer, seller, market, ...meters] = await Promise.all([
+  const [signedUp, buyer, issuer, seller, market, ...meters] = await Promise.all([
+    fetchPlants(net).catch(() => null),
     topicSince(net, ids.audit.buyer, auditSince),
     topicSince(net, ids.audit.issuer, auditSince),
     topicSince(net, ids.audit.seller, auditSince),
     topicSince(net, ids.market, since),
     ...meterPlants.map((p) => topicSince(net, ids.meter[p], since)),
   ]);
-  const live = buildLive({ ids, now, audit: { buyer, issuer, seller }, market, meter: Object.fromEntries(meterPlants.map((p, i) => [p, meters[i]])) });
+  const realPlants = (signedUp ?? []).filter((p) => p.meter.source === "deye" || p.meter.source === "enode").map((p) => p.name);
+  const live = buildLive({ ids, now, realPlants, audit: { buyer, issuer, seller }, market, meter: Object.fromEntries(meterPlants.map((p, i) => [p, meters[i]])) });
   return { ...live, source: net, network: net };
 }
 

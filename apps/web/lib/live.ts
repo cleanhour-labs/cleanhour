@@ -29,6 +29,8 @@ export interface LiveInput {
   audit: Record<"buyer" | "issuer" | "seller", RawMsg[]>;
   meter: Record<string, RawMsg[]>; // by plant
   market: RawMsg[];
+  /** Plants read from a real meter by the vendor's cloud (roof-lagos and signed-up Deye/Enode plants): their hours show as real. */
+  realPlants?: string[];
 }
 
 export const WINDOW_DAYS = 7;
@@ -219,6 +221,7 @@ interface Minted {
 }
 
 export function buildLive(input: LiveInput): DataSet {
+  const real = new Set(["roof-lagos", ...(input.realPlants ?? [])]);
   const { ids, now } = input;
   const nowHour = hourLabel(now);
   const today = lagosDate(now);
@@ -434,7 +437,7 @@ export function buildLive(input: LiveInput): DataSet {
         decision.kind === "buy"
           ? decision.partial
             ? "dirty"
-            : decision.plant.includes("roof-lagos")
+            : decision.plant.split(" + ").some((p) => real.has(p))
               ? "real"
               : "bought"
           : decision.kind === "waiting"

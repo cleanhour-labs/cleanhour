@@ -85,7 +85,7 @@ async function runPlants(dayHours: string[], h: string) {
       await withAgent(p.ctx, async () => {
         await processHours([h], dayHours, h === dayHours[23]);
         updateLastReadings(h, (s) => console.log(`[${name}] ${s}`));
-        await postOffers([h], dayHours, (s) => console.log(`[${name}] ${s}`));
+        await postOffers(dayHours.filter((x) => x <= h), dayHours, (s) => console.log(`[${name}] ${s}`)); // batched hours are minted later
         await settleSold((s) => console.log(`[${name}] ${s}`));
       });
     } catch (e) {
@@ -172,7 +172,7 @@ async function runHour(h: string) {
   log(`hour ${h} (Lagos ${lagosRange(h)}) ended`);
   await processHours([h], dayHours, h === dayHours[23]);
   updateLastReadings(h);
-  await postOffers([h], dayHours);
+  await postOffers(dayHours.filter((x) => x <= h), dayHours); // every hour so far: a batched issuance mints earlier hours late
   await runPlants(dayHours, h);
   if (dishonest && !fakes.has(day) && (await postFakeOffer(h))) fakes.add(day);
   await battery?.dischargeStep(day, dayHours, h).catch((e) => log(`battery: discharge failed: ${(e as Error).message}`));
