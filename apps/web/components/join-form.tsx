@@ -87,7 +87,8 @@ function JoinFormInner({ net }: { net: "testnet" | "mainnet" }) {
       if (r.step === "done") return router.push(`/buyer/${name}?new=1`);
       setState({ k: "busy", msg: `Confirm in HashPack: ${r.summary ?? r.step}` });
       const signer = await hashpackSigner("mainnet", r.payer!);
-      await Transaction.fromBytes(Buffer.from(r.bytes!, "base64")).executeWithSigner(signer);
+      // HashPack sometimes submits but never answers the page: stop waiting after 45 s and let the server read the ledger.
+      await Promise.race([Transaction.fromBytes(Buffer.from(r.bytes!, "base64")).executeWithSigner(signer), new Promise((ok) => setTimeout(ok, 45_000))]);
       setState({ k: "busy", msg: "Sent. Checking it on the ledger" });
       await new Promise((ok) => setTimeout(ok, 4000));
     }

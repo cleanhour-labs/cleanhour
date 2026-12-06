@@ -138,7 +138,8 @@ function SpendingInner({ agent, net, explorer }: { agent: string; net: Net; expl
       setState({ k: "busy", msg: `Confirm in HashPack: ${r.summary}` });
       const signer = await hashpackSigner(net, r.payer);
       const { Transaction } = await import("@hiero-ledger/sdk");
-      await Transaction.fromBytes(Buffer.from(r.bytes, "base64")).executeWithSigner(signer);
+      // HashPack sometimes submits but never answers the page: stop waiting after 45 s; the confirm step reads the ledger.
+      await Promise.race([Transaction.fromBytes(Buffer.from(r.bytes, "base64")).executeWithSigner(signer), new Promise((ok) => setTimeout(ok, 45_000))]);
       setState({ k: "busy", msg: "Sent. Checking it on the ledger" });
       for (let i = 0; i < 10; i++) {
         await new Promise((ok) => setTimeout(ok, 4000));
