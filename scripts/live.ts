@@ -46,6 +46,12 @@ const batteryReader = new MarketReader(parties);
 // created, so a new sign-up buys within a minute (that hour's certificates are still on offer).
 const agents = new Map<string, { ctx: BuyerContext; buyer: Buyer; fromHour: string }>();
 async function refreshAgents() {
+  // A retired agent (no longer in the active list) stops at the next hour.
+  const active = new Set(listAgents().map((r) => r.name));
+  for (const name of [...agents.keys()]) if (!active.has(name)) {
+    agents.delete(name);
+    log(`agent ${name} retired: no longer trading`);
+  }
   for (const r of listAgents().slice(0, MAX_AGENTS)) {
     if (agents.has(r.name)) continue;
     try {

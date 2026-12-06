@@ -8,6 +8,7 @@ import { ApproveError, prepare, submit } from "./approve.ts";
 import { signerKey, signupHash } from "./keys.ts";
 import { parseRules, RulesError } from "./rules.ts";
 import { Limiter } from "./limits.ts";
+import { RetireError, retireAgent } from "./retire.ts";
 import { livePower } from "./live-power.ts";
 import { hederaAccountFor, linkedWallets } from "./wallet.ts";
 import { ownerJoinStep } from "./owner-join.ts";
@@ -338,6 +339,18 @@ app.post("/api/plants/:name/withdraw", auth, async (req, res) => {
     res.json(await withdraw(plant, to, (s) => console.log(s)));
   } catch (e) {
     withdrawFail(res, String(req.params.name), e);
+  }
+});
+
+// Retire a buyer agent (owner only): it stops trading; an owner-funded agent's leftover HBAR goes back to the owner.
+app.post("/api/agents/:name/retire", auth, async (req, res) => {
+  const name = String(req.params.name);
+  try {
+    res.json(await retireAgent(name, ownerHash(res.locals.user as string), (s) => console.log(s)));
+  } catch (e) {
+    if (e instanceof RetireError) return void res.status(e.status).json({ error: e.message });
+    console.error(`retire ${name} failed: ${(e as Error).message}`);
+    res.status(502).json({ error: "the network refused a step: try again (nothing is sent twice)" });
   }
 });
 

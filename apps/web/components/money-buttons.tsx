@@ -3,7 +3,7 @@
 // service checks ownership again and picks every account itself. Withdraw: the plant's earnings go to the owner's own
 // HashPack account. Spending limit: the owner's HashPack signs a new USDC allowance for their agent (0 = stop).
 import { useCallback, useEffect, useState } from "react";
-import { ArrowUpRight, Coins, PenLine } from "lucide-react";
+import { ArrowUpRight, Coins, PenLine, Power } from "lucide-react";
 import { usePrivyOn } from "@/components/privy-root";
 import { usePrivyWallet } from "@/lib/privy-wallet";
 import { hashpackSigner } from "@/components/approve-button";
@@ -12,7 +12,7 @@ import type { Net } from "@/lib/network";
 type Call = ReturnType<typeof usePrivyWallet>["call"];
 
 /** Is `name` one of the signed-in person's own (non-fleet) plants or owner-funded agents? */
-function useMine(kind: "plants" | "agents", name: string) {
+function useMine(kind: "plants" | "agents" | "anyAgent", name: string) {
   const w = usePrivyWallet();
   const [mine, setMine] = useState(false);
   const { ready, authenticated, call } = w;
@@ -20,7 +20,9 @@ function useMine(kind: "plants" | "agents", name: string) {
     if (!ready || !authenticated) return;
     call<{ plants?: { name: string; fleet?: boolean }[]; agents?: { name: string; custody?: string }[] }>("me")
       .then((r) =>
-        setMine(kind === "plants" ? !!r.plants?.some((p) => p.name === name && !p.fleet) : !!r.agents?.some((a) => a.name === name && a.custody === "owner")),
+        setMine(kind === "plants"
+            ? !!r.plants?.some((p) => p.name === name && !p.fleet)
+            : !!r.agents?.some((a) => a.name === name && (kind === "anyAgent" || a.custody === "owner"))),
       )
       .catch(() => setMine(false));
   }, [ready, authenticated, call, kind, name]);
@@ -204,4 +206,67 @@ function SpendingInner({ agent, net, explorer }: { agent: string; net: Net; expl
 
 export function SpendingLimit(props: { agent: string; net: Net; explorer: string }) {
   return usePrivyOn() ? <SpendingInner {...props} /> : null;
+}
+
+/** Retire: the agent stops buying from the next hour; an owner-funded agent's leftover HBAR goes back to its owner. */
+function RetireInner({ agent, ownerFunded, explorer }: { agent: string; ownerFunded: boolean; explorer: string }) {
+  const { mine, call } = useMine("anyAgent", agent);
+  const [state, setState] = useState<{ k: "idle" | "confirm" | "busy" | "done" | "error"; msg?: string; tx?: string }>({ k: "idle" });
+  if (!mine) return null;
+  const retire = async () => {
+    setState({ k: "busy" });
+    try {
+      const r = await call<{ already?: boolean; refundHbar?: string; to?: string; tx?: string }>(`agents/${agent}/retire`, {});
+      setState({
+        k: "done",
+        msg: r.already ? "Already retired." : r.tx ? `Retired. ${r.refundHbar} HBAR went back to your account ${r.to}.` : "Retired. It stops buying from the next hour.",
+        tx: r.tx,
+      });
+    } catch (e) {
+      setState({ k: "error", msg: errText(e) });
+    }
+  };
+  return (
+    <section className="panel mt-4 p-5 md:p-6">
+      <h2 className="panel-title flex items-center gap-2">
+        <Power size={16} strokeWidth={1.6} aria-hidden="true" /> Retire this agent
+      </h2>
+      <p className="mt-1 text-[14px] leading-[21px] text-ink-2">
+        It stops buying from the next hour.
+        {ownerFunded ? " Stop its spending first (Spending limit above); then whatever HBAR it has left goes back to your own account." : null}
+      </p>
+      {state.k === "idle" ? (
+        <button type="button" onClick={() => setState({ k: "confirm" })} className="mt-3 w-fit rounded-[10px] border line px-3 py-2 text-[14px] text-ink hover:bg-sunk">
+          Retire {agent}
+        </button>
+      ) : null}
+      {state.k === "confirm" ? (
+        <div className="mt-3 flex flex-wrap items-center gap-3">
+          <span className="text-[14px] text-ink">Retire {agent}? This can&apos;t be undone.</span>
+          <button type="button" onClick={retire} className="approve-btn">
+            Yes, retire it
+          </button>
+          <button type="button" onClick={() => setState({ k: "idle" })} className="text-[14px] text-ink-2 underline underline-offset-2">
+            Cancel
+          </button>
+        </div>
+      ) : null}
+      {state.k === "busy" ? <p className="mt-3 text-[14px] text-ink-2">Retiring…</p> : null}
+      {state.k === "done" ? (
+        <p className="mt-3 text-[14px] text-ink">
+          {state.msg}{" "}
+          {state.tx ? (
+            <a href={`${explorer}/transaction/${state.tx}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 underline underline-offset-2">
+              HashScan <ArrowUpRight size={12} strokeWidth={1.5} aria-hidden="true" />
+            </a>
+          ) : null}
+        </p>
+      ) : null}
+      {state.k === "error" ? <p className="mt-3 text-[13px] text-coral-text">{state.msg}</p> : null}
+    </section>
+  );
+}
+
+export function RetireAgent(props: { agent: string; ownerFunded: boolean; explorer: string }) {
+  return usePrivyOn() ? <RetireInner {...props} /> : null;
 }

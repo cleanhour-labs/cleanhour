@@ -7,6 +7,7 @@ const ALLOWED = [
   new RegExp(`^(?:GET|POST) plants\\/${NAME}\\/withdraw$`),
   new RegExp(`^(?:GET|POST) agents\\/${NAME}\\/allowance$`),
   new RegExp(`^POST agents\\/${NAME}\\/allowance\\/confirm$`),
+  new RegExp(`^POST agents\\/${NAME}\\/retire$`),
 ];
 
 export const allowedCall = (method: string, path: string) => ALLOWED.some((r) => r.test(`${method} ${path}`));
