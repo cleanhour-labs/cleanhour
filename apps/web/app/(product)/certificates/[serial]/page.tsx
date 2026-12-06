@@ -93,6 +93,21 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
         </>
       ),
     },
+    ...(wxm
+      ? [
+          {
+            done: true,
+            title: "Weather cross-check",
+            fact: `WeatherXM, ${String(wxm.data.costUSD ?? "0.001").replace(/0+$/, "")} USDC over x402 on Base`,
+            ref: wxmTx ? (
+              <a href={`https://basescan.org/tx/${wxmTx}`} target="_blank" rel="noreferrer" className="num inline-flex items-center gap-0.5 text-[12px] text-ink underline decoration-ink/20 underline-offset-2 hover:decoration-ink/50">
+                {wxmTx.slice(0, 10)}…{wxmTx.slice(-6)}
+                <ArrowUpRight size={12} strokeWidth={1.5} aria-hidden="true" />
+              </a>
+            ) : undefined,
+          },
+        ]
+      : []),
     {
       done: true,
       title: "Checked and minted",
