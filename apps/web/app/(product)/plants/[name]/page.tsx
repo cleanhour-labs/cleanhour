@@ -84,12 +84,13 @@ export default async function PlantPage({ params }: { params: Promise<{ name: st
               </Link>
             ))}
           </div>
-          <div className="num mt-2 flex justify-between text-[11px] text-muted">
-            <span>00</span>
-            <span>06</span>
-            <span>12</span>
-            <span>18</span>
-            <span>23</span>
+          {/* Every bar's hour under it (Lagos time); on narrow screens every third, so they stay readable. */}
+          <div className="num mt-2 flex gap-1 text-[10px] text-muted md:text-[11px]">
+            {s.todayByHour.map(({ h }, i) => (
+              <span key={h.id} className={`flex-1 text-center ${i % 3 ? "hidden sm:block" : ""} ${certOf.has(h.id) ? "text-ink" : ""}`}>
+                {String(hh(h.lagos)).padStart(2, "0")}
+              </span>
+            ))}
           </div>
           <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-[12px] text-ink-2">
             <span className="flex items-center gap-1.5">
