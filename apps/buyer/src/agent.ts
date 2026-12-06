@@ -383,10 +383,11 @@ export class Buyer {
     }
     const loads = loadProfile(this.load, dayHours.length, placement.starts);
     // Job hours get the first claim on the budget (the job was moved there for its clean supply), and the plan
-    // never counts on more large buys than can execute (one waits for the human at a time).
+    // never counts on more large buys than can execute (one waits for the human at a time). The hour being decided now
+    // also comes first: otherwise the one large-buy slot always goes to a cheaper later hour and no hour ever gets it.
     const jobHours = new Set(loads.map((l, k) => (l > this.load.baseKwh ? k : -1)).filter((k) => k >= 0));
     const waitingNow = Object.values(loadBook().buys).some((b) => b.day === day && b.status === "scheduled");
-    const targets = chooseTargets(loads, supplyMix, remaining(toDay(d)), i, { priority: jobHours, threshold: this.threshold, maxLarge: waitingNow ? 0 : 1 });
+    const targets = chooseTargets(loads, supplyMix, remaining(toDay(d)), i, { priority: new Set([...jobHours, i]), threshold: this.threshold, maxLarge: waitingNow ? 0 : 1 });
     const t = targets[i];
     this.update(day, (x) => {
       x.starts = placement.starts;
