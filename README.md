@@ -6,6 +6,38 @@ Built for ETHGlobal Agentic Markets. Live at [cleanhour.kingizie.tech](https://c
 
 > These are hourly proofs, not accredited registry certificates (I-RECs). An accredited issuer could take the issuer agent's place.
 
+## How to test
+
+**1. On the live site, the full testnet flow (no setup, test money only).**
+Open [cleanhour.kingizie.tech](https://cleanhour.kingizie.tech) → **Open the app** → sign in with email, Google or a wallet (Privy). Pick **Testnet** at the bottom of the sidebar.
+
+| Try | Where | What you should see |
+|---|---|---|
+| Watch the market | **Market** | Offers buyable now; recent trades; the **Contested** filter shows hours two buyer agents bid for, with the loser's reason |
+| Follow one certificate | **Certificates** → a recent one → **Trace** | Reading → weather cross-check (WeatherXM, paid over x402 on Base) → mint → offer → bought → retired, each step a HashScan or Basescan link |
+| See the point of it | **Proof** | One buyer, one day, 24 hours green or grey, each green hour backed by a retired certificate |
+| Make a buyer agent | **Buyers → Make a buyer agent** | Base load (e.g. 0.5 kWh), budget (₦500), invite code. Created in ~30 s with its own Hedera account, audit topic and ENS name, funded with test money. It bids and buys from the next hour (about 10 minutes past) |
+| Add a plant | **Sellers → Add your plant** → *Simulate it* | Its own seller agent and meter topic; readings, certificates and offers every hour |
+| Governance | **Controls** → "Who can change the agents' identities" | The two Bloxchain Accounts and the allowed / rejected transactions on Etherscan |
+
+The invite code is in our ETHGlobal submission (it limits sign-ups, since each new agent is funded with test HBAR). Switch to **Mainnet** to see the real roof read-only: roof-lagos's **Live now** output, and certificate #18, bought by the buyer agent `ikeja-home` with real USDC and retired.
+
+**2. Locally: the test suite.**
+```
+pnpm install
+pnpm test        # 292 tests across 12 packages (no keys needed)
+pnpm typecheck   # every package and the scripts
+```
+
+**3. Locally: the interface without keys.**
+```
+CLEANHOUR_SOURCE=sample pnpm web   # labelled sample data
+pnpm web                           # live Hedera testnet data, read from the mirror node (public, read-only)
+```
+Then open http://localhost:3000. Running the agents yourself needs funded Hedera accounts: see [Setup](#setup).
+
+**4. Check it on-chain directly.** Mainnet: the roof's meter topic [0.0.10976691](https://hashscan.io/mainnet/topic/0.0.10976691), the market topic [0.0.10976694](https://hashscan.io/mainnet/topic/0.0.10976694), certificates in collection [0.0.10976686](https://hashscan.io/mainnet/token/0.0.10976686). Agent names: [roof-lagos.cleanhour.eth](https://sepolia.app.ens.domains/roof-lagos.cleanhour.eth) on Sepolia.
+
 ## What's real and what's simulated
 
 | Real | Simulated |

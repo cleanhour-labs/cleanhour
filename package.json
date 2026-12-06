@@ -10,7 +10,7 @@
     "setup": "tsx scripts/setup.ts",
     "e2e": "tsx scripts/e2e.ts",
     "test": "pnpm -r test",
-    "typecheck": "pnpm --filter @cleanhour/hedera exec tsc -p .",
+    "typecheck": "pnpm -r exec tsc --noEmit -p . && tsc --noEmit -p .",
     "issuer": "tsx apps/issuer/src/main.ts",
     "onboard": "tsx apps/onboard/src/main.ts",
     "swap": "tsx scripts/swap.ts",
