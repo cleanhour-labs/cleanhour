@@ -35,7 +35,7 @@ export default async function SellerPage() {
 
   return (
     <>
-      <PageTitle title="Sellers" sub={<>Each plant&apos;s seller agent reads its meter every hour, gets the issuer to certify it, and sells the certificates. {dayLong(day.date)}.</>} />
+      <PageTitle live={new Date().toISOString()} title="Sellers" sub={<>Each plant&apos;s seller agent reads its meter every hour, gets the issuer to certify it, and sells the certificates. {dayLong(day.date)}.</>} />
 
       <Panel title="Your plant" className="enter">
         <MyPlants signupOpen />

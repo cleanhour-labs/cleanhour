@@ -8,6 +8,7 @@ import { dayShort, hh, lagosOf } from "@/lib/time";
 import { kwh, plantStats, price, today } from "@/lib/view";
 import { EnsName, LedgerId, Panel, PlantTag, TextLink } from "@/components/ui";
 import { PlantIcon, plantTone } from "@/components/plant-icon";
+import { AutoRefresh } from "@/components/auto-refresh";
 
 export async function generateMetadata({ params }: { params: Promise<{ name: string }> }): Promise<Metadata> {
   return { title: (await params).name };
@@ -44,6 +45,9 @@ export default async function PlantPage({ params }: { params: Promise<{ name: st
               </>
             ) : null}
           </p>
+        </div>
+        <div className="ml-auto self-end">
+          <AutoRefresh at={new Date().toISOString()} />
         </div>
       </header>
 

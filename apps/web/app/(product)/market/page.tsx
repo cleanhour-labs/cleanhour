@@ -44,7 +44,7 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
   if (!ids) {
     return (
       <>
-        <PageTitle title="Market" />
+        <PageTitle live={new Date().toISOString()} title="Market" />
         <Panel>
           <p className="text-[14px] text-muted">The market topic can&apos;t be read right now (no network ids). Try again in a minute.</p>
         </Panel>
@@ -128,6 +128,7 @@ export default async function MarketPage({ searchParams }: { searchParams: Promi
   return (
     <>
       <PageTitle
+        live={new Date().toISOString()}
         title="Market"
         sub={<>Every offer, bid and sale between the agents, read live from the market topic on Hedera {net}. Buyers bid; each certificate goes to the highest bid in a 30-second window.</>}
         right={<LedgerId id={ids.market} kind="topic" live />}

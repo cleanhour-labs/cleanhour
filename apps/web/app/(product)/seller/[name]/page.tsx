@@ -38,6 +38,7 @@ export default async function PlantPage({ params, searchParams }: { params: Prom
   return (
     <>
       <PageTitle
+        live={new Date().toISOString()}
         title={p.name}
         sub={
           <>

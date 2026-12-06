@@ -14,7 +14,7 @@ export default async function BuyersPage() {
   const agents = await fetchAgents(net);
   return (
     <>
-      <PageTitle title="Buyer agents" sub="Each agent buys clean electricity hour by hour for someone, inside their budget, and asks them before a large buy." />
+      <PageTitle live={new Date().toISOString()} title="Buyer agents" sub="Each agent buys clean electricity hour by hour for someone, inside their budget, and asks them before a large buy." />
       <Panel title="Your agent" className="enter">
         <MyAgents signupOpen={open} />
       </Panel>

@@ -4,6 +4,7 @@ import { ensLink } from "@/lib/config";
 import { getNet } from "@/lib/data";
 import { explorerFor } from "@/lib/network";
 import type { HourState } from "@/lib/types";
+import { AutoRefresh } from "@/components/auto-refresh";
 
 /** The hour square: the one mark for an hour's state, the same in the grid, rows, sheet and trace. */
 export function Square({ state, size = 12 }: { state: HourState; size?: number }) {
@@ -31,14 +32,22 @@ export function TextLink({ href, children }: { href: string; children: React.Rea
   );
 }
 
-export function PageTitle({ title, sub, right }: { title: string; sub?: React.ReactNode; right?: React.ReactNode }) {
+/** `live` (the server render time) adds the quiet auto-refresh line, for pages that show live activity. */
+export function PageTitle({ title, sub, right, live }: { title: string; sub?: React.ReactNode; right?: React.ReactNode; live?: string }) {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
         <h1 className="text-[28px] leading-9 font-medium tracking-[-0.02em] md:text-[32px] md:leading-10">{title}</h1>
         {sub ? <p className="mt-1 text-[14px] text-ink-2">{sub}</p> : null}
       </div>
-      {right}
+      {live ? (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <AutoRefresh at={live} />
+          {right}
+        </div>
+      ) : (
+        right
+      )}
     </div>
   );
 }

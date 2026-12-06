@@ -64,6 +64,7 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
   return (
     <>
       <PageTitle
+        live={new Date().toISOString()}
         title={a.name}
         sub={
           <>

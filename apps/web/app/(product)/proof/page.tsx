@@ -20,7 +20,7 @@ export default async function ProofPage({ searchParams }: { searchParams: Promis
   if (!day) {
     return (
       <>
-        <PageTitle title="Proof" sub="dc-lagos, one Lagos day hour by hour" />
+        <PageTitle live={new Date().toISOString()} title="Proof" sub="dc-lagos, one Lagos day hour by hour" />
         <section className="panel p-6 text-[14px] text-ink-2">No days to show yet.</section>
       </>
     );
@@ -31,7 +31,7 @@ export default async function ProofPage({ searchParams }: { searchParams: Promis
 
   return (
     <>
-      <PageTitle title="Proof" sub={`dc-lagos, ${dayLong(day.date)}, Lagos time`} right={<DayPicker prev={prev} next={next} date={day.date} />} />
+      <PageTitle live={new Date().toISOString()} title="Proof" sub={`dc-lagos, ${dayLong(day.date)}, Lagos time`} right={<DayPicker prev={prev} next={next} date={day.date} />} />
 
       <Figures
         items={[
