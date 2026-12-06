@@ -365,6 +365,9 @@ export default async function Landing() {
       <footer className={`${WRAP} flex flex-wrap items-center gap-x-5 gap-y-2 border-t line py-6 text-[13px] text-muted`}>
         <SourcePill source={data.source} />
         <span>Cleanhour{ensRoot ? ` · ${ensRoot}` : ""}</span>
+        <Link href="/privacy" className="hover:text-ink">
+          Privacy
+        </Link>
         {data.notice ? <span className="w-full text-coral-text">{data.notice}</span> : null}
       </footer>
     </div>
