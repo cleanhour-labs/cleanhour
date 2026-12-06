@@ -66,3 +66,13 @@ export async function roofFrames(hour: string, now = new Date(), stationId?: str
   }
   return frames;
 }
+
+/** The station's output right now (watts) and when Deye last heard from the inverter. One API call: callers cache it. */
+export async function stationLatest(stationId?: string): Promise<{ watts: number; at: string } | null> {
+  if (stationId !== undefined && !/^\d{1,12}$/.test(stationId)) throw new Error("bad Deye station id");
+  const j = await post<{ generationPower?: number | null; lastUpdateTime?: number | null }>("/station/latest", { stationId: Number(stationId ?? env("DEYE_STATION_ID")) }, true);
+  const w = Number(j.generationPower);
+  const t = Number(j.lastUpdateTime);
+  if (!Number.isFinite(w) || w < 0 || w > 10_000_000 || !Number.isFinite(t) || t <= 0) return null;
+  return { watts: Math.round(w), at: new Date(t < 1e12 ? t * 1000 : t).toISOString() };
+}

@@ -8,6 +8,7 @@ import { ApproveError, prepare, submit } from "./approve.ts";
 import { signerKey, signupHash } from "./keys.ts";
 import { parseRules, RulesError } from "./rules.ts";
 import { Limiter } from "./limits.ts";
+import { livePower } from "./live-power.ts";
 import { hederaAccountFor, linkedWallets } from "./wallet.ts";
 import { ownerJoinStep } from "./owner-join.ts";
 import { WithdrawError, destinationWallets, ownAccount, ownedPlant, preview, withdraw } from "./withdraw.ts";
@@ -84,6 +85,15 @@ app.get("/api/plants/:name", (req, res) => {
   const r = loadPlant(String(req.params.name));
   if (!r || r.status === "retired") return void res.status(404).json({ error: "no such plant" });
   res.json(plantView(r));
+});
+
+// Live output of a vendor-read plant (watts now, from Deye; cached 5 minutes, not certified). Public: no ids in it.
+app.get("/api/live/:name", async (req, res) => {
+  const name = String(req.params.name);
+  if (!/^[a-z0-9-]{3,24}$/.test(name)) return void res.status(404).json({ error: "no such plant" });
+  const v = await livePower(name).catch(() => null);
+  if (!v) return void res.status(404).json({ error: "no live reading for this plant" });
+  res.set("cache-control", "public, max-age=60").json(v);
 });
 
 // A plant's own meter pushes its hourly reading (self-reported). The token was shown once at sign-up.

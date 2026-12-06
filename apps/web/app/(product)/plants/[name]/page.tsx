@@ -9,6 +9,8 @@ import { kwh, plantStats, price, today } from "@/lib/view";
 import { EnsName, LedgerId, Panel, PlantTag, TextLink } from "@/components/ui";
 import { PlantIcon, plantTone } from "@/components/plant-icon";
 import { AutoRefresh } from "@/components/auto-refresh";
+import { LiveNow } from "@/components/live-now";
+import { fetchLivePower } from "@/lib/live-power";
 
 export async function generateMetadata({ params }: { params: Promise<{ name: string }> }): Promise<Metadata> {
   return { title: (await params).name };
@@ -26,6 +28,7 @@ export default async function PlantPage({ params }: { params: Promise<{ name: st
   const last = rec?.lastReading ? lagosOf(rec.lastReading.hour) : undefined;
   const peak = Math.max(1, ...s.todayByHour.map((x) => x.kWh));
   const recent = [...s.certs].reverse().slice(0, 10);
+  const now = !p.simulated && data.ids && data.network ? await fetchLivePower(data.network, p.name) : null;
 
   return (
     <>
@@ -50,6 +53,8 @@ export default async function PlantPage({ params }: { params: Promise<{ name: st
           <AutoRefresh at={new Date().toISOString()} />
         </div>
       </header>
+
+      {now ? <LiveNow live={now} capacityKw={p.capacityKw} /> : null}
 
       <dl className="panel grid grid-cols-2 lg:grid-cols-5">
         <Fig i={0} icon={<Gauge size={15} strokeWidth={1.6} />} k="Today" v={kwh(s.todayKwh)} unit="kWh" />
