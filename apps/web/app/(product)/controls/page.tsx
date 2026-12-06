@@ -7,6 +7,7 @@ import { CircleCheck, Clock, Hourglass, PenLine, Radio, Wallet } from "lucide-re
 import { LedgerId, PageTitle, Panel } from "@/components/ui";
 import { CopyCode } from "@/components/copy-code";
 import { Approvals } from "@/components/approvals";
+import { GovernancePanel } from "@/components/governance-panel";
 
 export const metadata: Metadata = { title: "Controls" };
 
@@ -88,6 +89,8 @@ export default async function ControlsPage() {
           </p>
         )}
       </Panel>
+
+      <GovernancePanel />
     </>
   );
 }
