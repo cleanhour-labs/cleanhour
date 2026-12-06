@@ -10,6 +10,7 @@ interface Mine {
   name: string;
   spec: { tech: "solar" | "wind"; capacityKw: number; place: string };
   meter: { source: string };
+  fleet?: boolean; // one of our own plants, shown under its owner's wallet (read-only; we run it)
 }
 
 function MyPlantsInner({ signupOpen }: { signupOpen: boolean }) {
@@ -38,12 +39,13 @@ function MyPlantsInner({ signupOpen }: { signupOpen: boolean }) {
     <div className="grid gap-3">
       {error ? <p className="text-[13px] text-coral-text">{error}</p> : null}
       {mine?.map((p) => (
-        <Link key={p.name} href={`/seller/${p.name}`} className="flex items-center justify-between rounded-[12px] border line px-4 py-3 transition-colors hover:bg-paper">
+        <Link key={p.name} href={p.fleet ? `/plants/${p.name}` : `/seller/${p.name}`} className="flex items-center justify-between rounded-[12px] border line px-4 py-3 transition-colors hover:bg-paper">
           <span className="flex items-center gap-2.5 text-[15px]">
             {p.spec.tech === "solar" ? <Sun size={16} strokeWidth={1.6} /> : <Wind size={16} strokeWidth={1.6} />}
             {p.name}
             <span className="text-[12px] text-muted">
               {p.spec.capacityKw} kW, {p.spec.place}
+              {p.fleet ? " · operated by Cleanhour" : ""}
             </span>
           </span>
           <ArrowRight size={15} />

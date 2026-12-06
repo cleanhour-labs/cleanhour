@@ -8,6 +8,7 @@ import { lagosOf, hh, dayShort } from "@/lib/time";
 import { EnsName, LedgerId, PageTitle, Panel, TextLink } from "@/components/ui";
 import { Feed, IdRow, Tile } from "@/components/agent-parts";
 import { HashPackApprove, PrivyApprove } from "@/components/privy-approve";
+import { SpendingLimit } from "@/components/money-buttons";
 
 export async function generateMetadata({ params }: { params: Promise<{ name: string }> }): Promise<Metadata> {
   return { title: `${(await params).name} buyer agent` };
@@ -117,6 +118,8 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
           <p className="text-[14px] text-muted">Nothing waiting. Buys under {a.rules.approvalThresholdUSD} USD go through on their own.</p>
         )}
       </Panel>
+
+      {a.custody === "owner" ? <SpendingLimit agent={a.name} net={net} explorer={explorer} /> : null}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1.2fr]">
         <Panel title="Identity and money">

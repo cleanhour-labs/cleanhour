@@ -7,7 +7,7 @@
 import { AccountAllowanceApproveTransaction, AccountCreateTransaction, AccountId, Hbar, TopicCreateTransaction, TransactionId, TransactionReceiptQuery, KeyList } from "@hiero-ledger/sdk";
 import { RegistryError, agentKey, audit, cfg, loadAgent, loadAny, link, listAgents, makeClient, mirror, operator, ownerHash, saveAgent, toUnits, usdToken, MAX_AGENTS, NAME, RESERVED, fromUnits, type AgentRecord, type AgentRules } from "@cleanhour/hedera";
 
-const VALID_SECONDS = 110; // a frozen transaction is valid ~120 s
+export const VALID_SECONDS = 110; // a frozen transaction is valid ~120 s
 
 export interface OwnerStep {
   step: "create" | "allow" | "done";
@@ -17,7 +17,7 @@ export interface OwnerStep {
 }
 
 /** One node, a transaction id for the owner as payer: their wallet signs and pays. */
-function frozenFor<T extends { setTransactionId(id: TransactionId): T; setNodeAccountIds(ids: AccountId[]): T; freezeWith(c: never): T; toBytes(): Uint8Array }>(tx: T, owner: string): { tx: T; id: string } {
+export function frozenFor<T extends { setTransactionId(id: TransactionId): T; setNodeAccountIds(ids: AccountId[]): T; freezeWith(c: never): T; toBytes(): Uint8Array }>(tx: T, owner: string): { tx: T; id: string } {
   const op = operator();
   const id = TransactionId.generate(AccountId.fromString(owner));
   const nodes = Object.values(op.client.network).map((n) => (typeof n === "string" ? AccountId.fromString(n) : (n as AccountId)));
@@ -26,7 +26,7 @@ function frozenFor<T extends { setTransactionId(id: TransactionId): T; setNodeAc
   return { tx, id: id.toString() };
 }
 
-async function receiptOf(txId: string): Promise<{ status: string; accountId?: string } | null> {
+export async function receiptOf(txId: string): Promise<{ status: string; accountId?: string } | null> {
   const op = operator();
   try {
     const r = await new TransactionReceiptQuery().setTransactionId(TransactionId.fromString(txId)).execute(op.client);
@@ -37,9 +37,10 @@ async function receiptOf(txId: string): Promise<{ status: string; accountId?: st
     throw e;
   }
 }
-const ageSec = (txId: string) => Date.now() / 1000 - Number(txId.split("@")[1]);
+export const ageSec = (txId: string) => Date.now() / 1000 - Number(txId.split("@")[1]);
 
-export const allowanceUnits = (rules: AgentRules, usdPerNgn: number) => toUnits((Math.ceil(rules.budgetNGN * usdPerNgn * cfg.ownerAgent.allowanceDays * 100) / 100).toFixed(2));
+/** The daily budget in USD for `days` days, rounded up to the cent. 0 days = 0 (no spending). */
+export const allowanceUnits = (rules: AgentRules, usdPerNgn: number, days = cfg.ownerAgent.allowanceDays) => toUnits((Math.ceil(rules.budgetNGN * usdPerNgn * days * 100) / 100).toFixed(2));
 
 export async function ownerJoinStep(n: { name: string; ownerId: string; ownerAccount: string; ownerKey: string; rules: AgentRules; usdPerNgn: number }, log: (s: string) => void = console.log): Promise<OwnerStep> {
   if (!cfg.ownerBuyers) throw new RegistryError(403, "on this network agents are funded by the market, not your wallet");

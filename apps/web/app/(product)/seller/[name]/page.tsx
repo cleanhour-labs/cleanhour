@@ -9,6 +9,7 @@ import { dayShort, hh, lagosOf } from "@/lib/time";
 import { EnsName, LedgerId, PageTitle, Panel, TextLink } from "@/components/ui";
 import { Feed, IdRow, Tile } from "@/components/agent-parts";
 import { PushToken } from "@/components/my-plants";
+import { WithdrawEarnings } from "@/components/money-buttons";
 
 export async function generateMetadata({ params }: { params: Promise<{ name: string }> }): Promise<Metadata> {
   return { title: `${(await params).name} seller agent` };
@@ -63,6 +64,8 @@ export default async function PlantPage({ params, searchParams }: { params: Prom
         <Tile icon={<Coins size={15} strokeWidth={1.6} />} k="Earned" v={earned.toFixed(4)} unit="USD" tone="good" sub="paid into its account" />
         <Tile icon={<TriangleAlert size={15} strokeWidth={1.6} />} k="Readings refused" v={String(act?.refused.length ?? 0)} tone={act?.refused.length ? "warn" : undefined} sub="by the issuer's physics check" />
       </div>
+
+      <WithdrawEarnings plant={p.name} net={net} explorer={explorer} />
 
       <Panel className="mt-4" title="Today, hour by hour" action={<span className="text-[12px] text-muted">Lagos time</span>}>
         {today.length ? (

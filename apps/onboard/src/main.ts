@@ -10,6 +10,8 @@ import { parseRules, RulesError } from "./rules.ts";
 import { Limiter } from "./limits.ts";
 import { hederaAccountFor, linkedWallets } from "./wallet.ts";
 import { ownerJoinStep } from "./owner-join.ts";
+import { WithdrawError, destinationWallets, ownAccount, ownedPlant, preview, withdraw } from "./withdraw.ts";
+import { AllowanceError, allowanceParties, confirmChange, current as currentAllowance, parseDays, prepareChange } from "./allowance.ts";
 import crypto from "node:crypto";
 import { createPlant, parsePlant, PlantError, pushTokenHash, queueBuyerEns, resumeEns, sourcesAllowed } from "./plants.ts";
 import { hourLabel, isComplete, loadPlant, parseHour, registeredPlants, savePushed, type PlantRecord } from "@cleanhour/hedera";
@@ -127,9 +129,29 @@ async function auth(req: Request, res: Response, next: NextFunction) {
   next();
 }
 
-app.get("/api/me", auth, (_req, res) => {
+// Fleet plants shown read-only under an owner's wallet ("roof-lagos:0xabc..,other:0xdef.."): the plant keeps running
+// on our key; the wallet only sees it in its list. Matched against the wallets Privy says the person signed in with.
+const fleetOwners = (process.env.FLEET_PLANT_OWNERS ?? "")
+  .split(",")
+  .map((x) => x.trim().split(":"))
+  .filter(([p, a]) => p in cfg.plants && /^0x[0-9a-fA-F]{40}$/.test(a ?? ""))
+  .map(([p, a]) => [p, a.toLowerCase()] as const);
+
+async function fleetFor(user: string) {
+  if (!fleetOwners.length || !appSecret) return [];
+  const mine = new Set(await linkedWallets(user, appId, appSecret).catch(() => [] as string[]));
+  return fleetOwners
+    .filter(([, a]) => mine.has(a))
+    .map(([name]) => {
+      const s = cfg.plants[name];
+      return { name, fleet: true, spec: { tech: s.tech, capacityKw: s.capacityKw, place: s.place }, meter: { source: s.simulated ? "sim" : "deye" } };
+    });
+}
+
+app.get("/api/me", auth, async (_req, res) => {
   const owner = ownerHash(res.locals.user);
-  res.json({ agents: listAgents({ all: true }).filter((r) => r.owner === owner).map(publicView), plants: registeredPlants().filter((r) => r.owner === owner).map(plantView) });
+  const fleet = await fleetFor(res.locals.user as string);
+  res.json({ agents: listAgents({ all: true }).filter((r) => r.owner === owner).map(publicView), plants: [...fleet, ...registeredPlants().filter((r) => r.owner === owner).map(plantView)] });
 });
 
 app.post("/api/join/seller", auth, async (req, res) => {
@@ -247,6 +269,77 @@ app.post("/api/join/buyer/owner", auth, async (req, res) => {
     res.status(502).json({ error: "the network refused a step: try again (nothing is created twice)" });
   } finally {
     creating.delete(name);
+  }
+});
+
+// A plant owner withdraws the plant's earnings to their own HashPack account (never one named in the request).
+const withdrawHour = new Limiter(3, 3_600_000);
+async function withdrawTarget(req: Request, res: Response) {
+  const user = res.locals.user as string;
+  const plant = ownedPlant(String(req.params.name), loadPlant(String(req.params.name)), ownerHash(user));
+  if (!appSecret) throw new WithdrawError(503, "wallet accounts are not set up on this server");
+  let linked: string[];
+  try {
+    linked = await linkedWallets(user, appId, appSecret);
+  } catch (e) {
+    console.error(`wallet lookup failed: ${(e as Error).message}`);
+    throw new WithdrawError(502, "could not check your wallet: try again");
+  }
+  const to = await ownAccount(destinationWallets(linked, req.method === "POST" ? req.body : { wallet: req.query.wallet }), hederaAccountFor);
+  return { plant, to };
+}
+const withdrawFail = (res: Response, name: string, e: unknown) => {
+  if (e instanceof WithdrawError) return void res.status(e.status).json({ error: e.message });
+  console.error(`withdraw ${name} failed: ${(e as Error).message}`);
+  res.status(502).json({ error: "the network refused the withdrawal: try again (a retry never sends twice the balance)" });
+};
+app.get("/api/plants/:name/withdraw", auth, async (req, res) => {
+  try {
+    const { plant, to } = await withdrawTarget(req, res);
+    const p = await preview(plant, to);
+    res.json({ available: p.available, kept: p.kept, to });
+  } catch (e) {
+    withdrawFail(res, String(req.params.name), e);
+  }
+});
+app.post("/api/plants/:name/withdraw", auth, async (req, res) => {
+  try {
+    const { plant, to } = await withdrawTarget(req, res);
+    if (!withdrawHour.take(plant.name)) return void res.status(429).json({ error: "at most 3 withdrawals an hour" });
+    res.json(await withdraw(plant, to, (s) => console.log(s)));
+  } catch (e) {
+    withdrawFail(res, String(req.params.name), e);
+  }
+});
+
+// Owner-funded agent: the owner changes or stops its USDC allowance; their wallet signs, we check the receipt.
+const USD_PER_NGN = 1 / 1350; // as at sign-up
+const allowanceFail = (res: Response, name: string, e: unknown) => {
+  if (e instanceof AllowanceError) return void res.status(e.status).json({ error: e.message });
+  console.error(`allowance ${name} failed: ${(e as Error).message}`);
+  res.status(502).json({ error: "could not reach the network: try again" });
+};
+app.get("/api/agents/:name/allowance", auth, async (req, res) => {
+  try {
+    const { record } = allowanceParties(loadAgent(String(req.params.name)), ownerHash(res.locals.user));
+    res.json(await currentAllowance(record, USD_PER_NGN));
+  } catch (e) {
+    allowanceFail(res, String(req.params.name), e);
+  }
+});
+app.post("/api/agents/:name/allowance", auth, (req, res) => {
+  try {
+    const days = parseDays((req.body as { days?: unknown }).days);
+    res.json(prepareChange(String(req.params.name), ownerHash(res.locals.user), days, USD_PER_NGN));
+  } catch (e) {
+    allowanceFail(res, String(req.params.name), e);
+  }
+});
+app.post("/api/agents/:name/allowance/confirm", auth, async (req, res) => {
+  try {
+    res.json(await confirmChange(String(req.params.name), ownerHash(res.locals.user), (s) => console.log(s)));
+  } catch (e) {
+    allowanceFail(res, String(req.params.name), e);
   }
 });
 

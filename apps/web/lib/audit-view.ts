@@ -47,6 +47,8 @@ export function summary(e: AuditEntry): string {
       return `Lost ${s("hour")} to another buyer's earlier accept (${serials()}, ${usd("priceUSD")}): ${s("reason").slice(0, 90)}`;
     case "treasury.withdraw":
       return `${usd("amount")} returned to ${s("to")}`;
+    case "allowance.changed":
+      return Number(s("usd")) > 0 ? `Spending limit set to ${s("usd")} USDC (${s("days")} days)` : "Spending stopped: its allowance is now 0";
     case "plant.created": {
       const sp = (d.spec ?? {}) as Record<string, unknown>;
       const m = (d.meter ?? {}) as Record<string, unknown>;

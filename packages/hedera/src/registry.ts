@@ -36,6 +36,8 @@ export interface AgentRecord {
   fundedUSD?: string;
   txs: Record<string, string>;
   ens?: { status: "pending" | "done" | "failed"; name?: string; resolver?: string; error?: string; txs?: Record<string, string> };
+  /** Owner custody: the last spending limit the owner set from the site, and one waiting for their wallet. */
+  allowance?: { usd: string; days: number; tx: string; at: string; pending?: { tx: string; usd: string; days: number } };
 }
 
 const dir = () => path.join(ROOT, "state", cfg.network, "agents");

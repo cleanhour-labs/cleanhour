@@ -4,12 +4,11 @@ import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { apiBase } from "@/lib/agents";
 import { NET_COOKIE, netOf } from "@/lib/network";
-
-const ALLOWED = new Set(["GET me", "POST join/buyer", "POST join/seller", "POST approve/prepare", "POST approve/submit"]);
+import { allowedCall } from "@/lib/agent-paths";
 
 async function forward(req: Request, method: "GET" | "POST", path: string[]) {
   const p = path.join("/");
-  if (!ALLOWED.has(`${method} ${p}`)) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!allowedCall(method, p)) return NextResponse.json({ error: "not found" }, { status: 404 });
   const origin = req.headers.get("origin");
   if (origin && new URL(origin).host !== req.headers.get("host")) return NextResponse.json({ error: "wrong origin" }, { status: 403 });
   const token = req.headers.get("x-privy-token") ?? "";
@@ -24,7 +23,7 @@ async function forward(req: Request, method: "GET" | "POST", path: string[]) {
       headers: { authorization: `Bearer ${token}`, ...(body ? { "content-type": "application/json" } : {}) },
       body,
       cache: "no-store",
-      signal: AbortSignal.timeout(p === "join/buyer" ? 90_000 : 30_000),
+      signal: AbortSignal.timeout(p.startsWith("join/") ? 90_000 : 30_000),
     });
     return new NextResponse(await res.text(), { status: res.status, headers: { "content-type": "application/json" } });
   } catch {
