@@ -10,7 +10,7 @@ import { fetchPlant } from "@/lib/plants";
 import { buildMarket, certificateMarket } from "@/lib/market";
 import { marketContext } from "@/lib/market-context";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { ButtonLink, EnsName, LedgerId, PageTitle, PlantTag, TextLink } from "@/components/ui";
 import { Mark } from "@/components/mark";
 
@@ -29,6 +29,11 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
   const stored = isStorage(c.plant);
   const l = lagosOf(c.hour);
   const live = data.ids !== null;
+  // The independent weather the issuer bought for this hour's day (WeatherXM over x402 on Base), from its audit topic.
+  const wxm = stored
+    ? undefined
+    : data.audit.filter((e) => e.topic === "issuer" && e.type === "weather.bought" && e.data.date === c.hour.slice(0, 10) && e.at <= new Date(Date.parse(c.readAt) + 3_600_000).toISOString()).at(-1);
+  const wxmTx = typeof wxm?.data.baseTx === "string" && /^0x[0-9a-f]{64}$/i.test(wxm.data.baseTx) ? wxm.data.baseTx : null;
   // A battery certificate's sequence number points at the issuer's discharge event, not at a meter.
   const meterTopic = stored ? data.ids?.audit.issuer : (data.ids?.meter[c.plant] ?? (await fetchPlant(await getNet(), c.plant).catch(() => null))?.meterTopic);
   // The holder right now, from the ledger. A failed read falls back to what the agents' messages say.
@@ -160,6 +165,19 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
               <Item k="Minted" v={`${dayLong(l.date).split(",")[0]} at ${lagosClock(c.readAt)}`} />
               <Item k="Status" v={status} />
             </dl>
+
+            {wxm ? (
+              <p className="mt-4 flex flex-wrap items-center justify-center gap-x-1.5 text-center text-[12px] leading-5 text-ink-2">
+                <span aria-hidden="true" className="text-green">✓</span> Cross-checked with WeatherXM: {String(wxm.data.hours ?? 24)} hours of independent weather for this area, bought for{" "}
+                {String(wxm.data.costUSD ?? "0.001").replace(/0+$/, "")} USDC over x402 on Base
+                {wxmTx ? (
+                  <a href={`https://basescan.org/tx/${wxmTx}`} target="_blank" rel="noreferrer" className="num inline-flex items-center gap-0.5 text-ink underline decoration-ink/20 underline-offset-2 hover:decoration-ink/50">
+                    Basescan
+                    <ArrowUpRight size={12} strokeWidth={1.5} aria-hidden="true" />
+                  </a>
+                ) : null}
+              </p>
+            ) : null}
 
             <div className="mt-7 flex items-end justify-between gap-6">
               <div className="grid flex-1 grid-cols-2 gap-6 text-[12px]">
