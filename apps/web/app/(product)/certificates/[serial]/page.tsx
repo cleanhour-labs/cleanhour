@@ -32,7 +32,7 @@ export default async function CertificatePage({ params }: { params: Promise<{ se
   // The independent weather the issuer bought for this hour's day (WeatherXM over x402 on Base), from its audit topic.
   const wxm = stored
     ? undefined
-    : data.audit.filter((e) => e.topic === "issuer" && e.type === "weather.bought" && e.data.date === c.hour.slice(0, 10) && e.at <= new Date(Date.parse(c.readAt) + 3_600_000).toISOString()).at(-1);
+    : data.audit.filter((e) => e.topic === "issuer" && e.type === "weather.bought" && e.data.date === c.hour.slice(0, 10)).at(0);
   const wxmTx = typeof wxm?.data.baseTx === "string" && /^0x[0-9a-f]{64}$/i.test(wxm.data.baseTx) ? wxm.data.baseTx : null;
   // A battery certificate's sequence number points at the issuer's discharge event, not at a meter.
   const meterTopic = stored ? data.ids?.audit.issuer : (data.ids?.meter[c.plant] ?? (await fetchPlant(await getNet(), c.plant).catch(() => null))?.meterTopic);
