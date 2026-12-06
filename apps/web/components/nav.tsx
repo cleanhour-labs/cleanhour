@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   BadgeCheck,
+  CalendarCheck,
   Gauge,
   Grid3x3,
   LayoutGrid,
@@ -24,6 +25,7 @@ export const GROUPS = [
     label: "Energy",
     areas: [
       { href: "/hours", label: "Hours", Icon: Grid3x3 },
+      { href: "/proof", label: "Proof", Icon: CalendarCheck },
       { href: "/market", label: "Market", Icon: ShoppingBasket },
       { href: "/certificates", label: "Certificates", Icon: BadgeCheck },
       { href: "/plants", label: "Plants", Icon: SolarPanel },
