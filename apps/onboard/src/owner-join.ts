@@ -7,6 +7,13 @@
 import { AccountAllowanceApproveTransaction, AccountCreateTransaction, AccountId, Hbar, TopicCreateTransaction, TransactionId, TransactionReceiptQuery, KeyList } from "@hiero-ledger/sdk";
 import { RegistryError, agentKey, audit, cfg, loadAgent, loadAny, link, listAgents, makeClient, mirror, operator, ownerHash, saveAgent, toUnits, usdToken, MAX_AGENTS, NAME, RESERVED, fromUnits, type AgentRecord, type AgentRules } from "@cleanhour/hedera";
 
+/**
+ * The node a wallet-signed transaction is pinned to. Wallets (HashPack) only submit to nodes in their own list, which
+ * lags the network's newest nodes (0.0.42 was refused), so pick one of the long-standing nodes 0.0.3 to 0.0.9.
+ */
+export const WALLET_NODES = [3, 4, 5, 6, 7, 8, 9].map((n) => AccountId.fromString(`0.0.${n}`));
+export const walletNode = () => WALLET_NODES[Math.floor(Math.random() * WALLET_NODES.length)];
+
 export const VALID_SECONDS = 110; // a frozen transaction is valid ~120 s
 
 export interface OwnerStep {
@@ -20,8 +27,7 @@ export interface OwnerStep {
 export function frozenFor<T extends { setTransactionId(id: TransactionId): T; setNodeAccountIds(ids: AccountId[]): T; freezeWith(c: never): T; toBytes(): Uint8Array }>(tx: T, owner: string): { tx: T; id: string } {
   const op = operator();
   const id = TransactionId.generate(AccountId.fromString(owner));
-  const nodes = Object.values(op.client.network).map((n) => (typeof n === "string" ? AccountId.fromString(n) : (n as AccountId)));
-  const node = nodes[Math.floor(Math.random() * nodes.length)];
+  const node = walletNode();
   tx.setTransactionId(id).setNodeAccountIds([node]).freezeWith(op.client as never);
   return { tx, id: id.toString() };
 }
