@@ -28,6 +28,8 @@ export default async function PlantPage({ params }: { params: Promise<{ name: st
   const last = rec?.lastReading ? lagosOf(rec.lastReading.hour) : undefined;
   const peak = Math.max(1, ...s.todayByHour.map((x) => x.kWh));
   const recent = [...s.certs].reverse().slice(0, 10);
+  // A bar opens that hour's certificate (reading, checks, mint, sale); hours without one open the hours grid.
+  const certOf = new Map(s.certs.map((c) => [c.hour, c.serial]));
   const now = !p.simulated && data.ids && data.network ? await fetchLivePower(data.network, p.name) : null;
 
   return (
@@ -70,7 +72,7 @@ export default async function PlantPage({ params }: { params: Promise<{ name: st
             {s.todayByHour.map(({ h, kWh, rejected }, i) => (
               <Link
                 key={h.id}
-                href={`/hours?h=${h.id}`}
+                href={certOf.has(h.id) ? `/certificates/${certOf.get(h.id)}` : `/hours?h=${h.id}`}
                 scroll={false}
                 title={`${hh(h.lagos)}:00 · ${kwh(kWh)} kWh${rejected ? " · refused" : ""}`}
                 className="group relative flex h-full flex-1 items-end"
