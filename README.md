@@ -59,7 +59,7 @@ cp .env.example .env   # fill in values
 
 ## Web interface
 
-`apps/web` is the dashboard judges and operators use: Overview, Hours (7 x 24 grid with an hour panel), Plants, Decisions, Certificates (trace from reading to sale), Controls (budget, caps, buys waiting for a signature) and Audit.
+`apps/web` is the dashboard judges and operators use: Overview, Hours (7 x 24 grid with an hour panel), Market (what is buyable now, every trade with its bids and losers, filterable), Plants, Decisions, Certificates (a page per certificate: reading, checks, offer, every bid, the winner, retirement), Buyer and Seller (sign-up and each agent's own page), Controls (budget, caps, buys waiting for a signature) and Audit. The signed-in wallet sits in the sidebar with its Hedera account and balances; a setup guide for meters is linked from the footer.
 
 ```
 pnpm web          # dev server on http://localhost:3000
@@ -137,10 +137,12 @@ Everything between the seller and the buyer goes through one HCS **market topic*
 
 1. **Offer.** For each certificate it holds, the seller posts `{offerId, plant, zone, hour, serial, kWh, priceUSD, expiry}`.
    - **Pricing rule (by its own supply):** an hour below 50 % of that plant's best hour so far that Lagos day is scarce and priced ×1.25; otherwise the base price (3 USD/MWh). Price = kWh × USD/MWh, rounded up.
-   - Offers are spot only (an hour that has already been certified) and expire after 24 h.
+   - Offers are spot only (an hour that has already been certified) and expire 2 hours after their hour ends: a certificate is for matching a specific hour, so a stale one is no longer worth bidding on.
 2. **Supply feed.** The buyer pays the issuer 0.0001 USD per call (x402 on Hedera) for `GET /supply?zone=NG-LAGOS&from=&to=`: certificates the seller still holds, each with a live offer that matches the certificate's own data.
-3. **Accept → sale.** The buyer posts `accept {offerId}`. The seller replies on the topic with the sale transaction it has signed (NFT seller → buyer, USD treasury allowance → seller). Those bytes are frozen for one node and expire 120 s after their valid start. The buyer checks every leg before adding its own signature, so posted bytes can't be used for anything else.
-4. **Large buys** (over 1.00 USD) are paid from the 2-of-2 vault through a scheduled transaction. The seller checks the schedule's contents before co-signing, and it executes only after the human signs (`pnpm approve-buy <scheduleId>`). The approve script never signs blind: it signs only a schedule the buyer agent recorded, after checking it moves exactly those certificates to the buyer, paid from the vault to the seller at the recorded price.
+3. **Bids.** Several buyers can want the same certificates. A buyer posts `accept {offerIds, bidUSD}`; the seller holds a 30-second sealed window from the first bid, then sells to the highest bid relative to the asking price (the earlier bid on a tie). Every losing buyer gets a `decline` on the topic with the reason, logs a `lost` entry on its audit topic and tries the next-best certificates once.
+   - **How a buyer picks its bid (decided in code, explained by the LLM):** what the hour is worth to it (its full premium cap for an hour a flexible job moved into, half of it for base load), never more than it would pay elsewhere (the next-cheapest cover) or than its budget pace allows, and shaded by what won contested hours in the last 24 h (read from the market topic). With no recent contests it bids the asking price. The LLM writes a one-line explanation for contested bids (at most 3 a day); it never sets the number.
+4. **Accept → sale.** The winning buyer's accept stands. The seller replies on the topic with the sale transaction it has signed (NFT seller → buyer, USD treasury allowance → seller). Those bytes are frozen for one node and expire 120 s after their valid start. The buyer checks every leg before adding its own signature, so posted bytes can't be used for anything else.
+5. **Large buys** (over 1.00 USD) are paid from the 2-of-2 vault through a scheduled transaction. The seller checks the schedule's contents before co-signing, and it executes only after the human signs (`pnpm approve-buy <scheduleId>`). The approve script never signs blind: it signs only a schedule the buyer agent recorded, after checking it moves exactly those certificates to the buyer, paid from the vault to the seller at the recorded price.
 
 Readers accept a market message only from the agent allowed to send that type (checked against the account that paid for the message, not a field in it).
 
