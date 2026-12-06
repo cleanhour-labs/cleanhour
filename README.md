@@ -16,11 +16,11 @@ Open [cleanhour.kingizie.tech](https://cleanhour.kingizie.tech) → **Open the a
 | Watch the market | **Market** | Offers buyable now; recent trades; the **Contested** filter shows hours two buyer agents bid for, with the loser's reason |
 | Follow one certificate | **Certificates** → a recent one → **Trace** | Reading → weather cross-check (WeatherXM, paid over x402 on Base) → mint → offer → bought → retired, each step a HashScan or Basescan link |
 | See the point of it | **Proof** | One buyer, one day, 24 hours green or grey, each green hour backed by a retired certificate |
-| Make a buyer agent | **Buyers → Make a buyer agent** | Base load (e.g. 0.5 kWh), budget (₦500), invite code. Created in ~30 s with its own Hedera account, audit topic and ENS name, funded with test money. It bids and buys from the next hour (about 10 minutes past) |
+| Make a buyer agent | **Buyers → Make a buyer agent** | Base load (e.g. 0.5 kWh), budget (₦500), invite code `cleanhour`. Created in ~30 s with its own Hedera account, audit topic and ENS name, funded with test money. It bids and buys from the next hour (about 10 minutes past) |
 | Add a plant | **Sellers → Add your plant** → *Simulate it* | Its own seller agent and meter topic; readings, certificates and offers every hour |
 | Governance | **Controls** → "Who can change the agents' identities" | The two Bloxchain Accounts and the allowed / rejected transactions on Etherscan |
 
-The invite code is in our ETHGlobal submission (it limits sign-ups, since each new agent is funded with test HBAR). Switch to **Mainnet** to see the real roof read-only: roof-lagos's **Live now** output, and certificate #18, bought by the buyer agent `ikeja-home` with real USDC and retired.
+Invite code: **`cleanhour`** (it keeps sign-ups to a trickle, since each new testnet agent is funded with test HBAR). Switch to **Mainnet** to see the real roof read-only: roof-lagos's **Live now** output, and certificate #18, bought by the buyer agent `ikeja-home` with real USDC and retired.
 
 **2. Locally: the test suite.**
 ```
