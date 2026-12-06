@@ -143,7 +143,7 @@ async function requestIssue(book: Book, plant: string, items: { hour: string; se
 async function maybeIssue(book: Book, plant: string, hours: string[], endOfDay: boolean) {
   for (let guard = 0; guard < 30; guard++) {
     const q = queue(book, plant, hours);
-    const d = decide(q.map((x) => x.value), fee, endOfDay, physics.batchMaxHours, physics.batchValueMultiple);
+    const d = decide(q.map((x) => x.value), fee, endOfDay, physics.batchMaxHours, ("batchValueMultiple" in cfg ? (cfg as { batchValueMultiple?: bigint }).batchValueMultiple : undefined) ?? physics.batchValueMultiple);
     if (d.action === "wait") return;
     if (d.action === "skip") {
       for (const x of q) book.requests[key(plant, x.hour)] = { status: "skipped", reason: d.why };

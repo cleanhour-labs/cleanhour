@@ -142,6 +142,7 @@ const NETS = {
     treasurySeedUSD: "9.00",
     sellerSeedUSD: "0.50",
     issuanceFeeUSD: "0.0003",
+    batchValueMultiple: 1n as bigint | undefined, // real money: certify every hour worth at least 1 x fee, so a cloudy rooftop hour still sells on time
     certChunkKwh: 100,
     supplyFeeUSD: "0.0001",
     dailyBudgetNGN: 3_000,
