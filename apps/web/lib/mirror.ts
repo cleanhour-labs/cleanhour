@@ -91,3 +91,14 @@ export async function nftCertificate(net: Net, collection: string, serial: numbe
     mintTx: "",
   };
 }
+
+const ACCOUNT = /^0\.0\.\d{1,12}$/;
+/** An account's HBAR balance, or null if the mirror has no such account. */
+export async function hbarBalance(net: Net, account: string): Promise<number | null> {
+  if (!ACCOUNT.test(account)) throw new Error(`bad account id ${account}`);
+  const r = await get<{ balance?: { balance?: number } }>(net, `/api/v1/accounts/${account}`);
+  return r?.balance?.balance == null ? null : r.balance.balance / 1e8;
+}
+
+/** Below this an owner-funded agent may miss hours: ~1-2 HBAR a day of fees. */
+export const LOW_HBAR = 1;

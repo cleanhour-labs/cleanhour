@@ -101,7 +101,8 @@ const NETS = {
     plantSources: ["sim", "push", "deye"] as ("sim" | "push" | "deye" | "enode")[], // meters a signed-up plant may use
     plantFunding: { hbar: 15, usd: "1.00" }, // operator -> each new plant (fees; test money)
     ownerBuyers: false, // test money: agents are funded by us (custodial, test USD); see the other network
-    ownerAgent: { hbar: 3, allowanceDays: 7 },
+    ownerAgent: { hbar: 10, allowanceDays: 7 },
+    refillFromOperator: true, // test money: the runner tops short accounts up from the operator instead of stalling
     plants: {
       "roof-lagos": roof,
       "solar-sim": { tech: "solar", capacityKw: 2000, simulated: true, ...solarAt },
@@ -151,7 +152,8 @@ const NETS = {
     plantSources: ["deye"] as ("sim" | "push" | "deye" | "enode")[], // real money: vendor-read meters only
     plantFunding: { hbar: 4, usd: "0.05" }, // ~10 days of hourly readings and issuance fees, paid by us
     ownerBuyers: true, // real money: buyer agents funded from the owner's own wallet, which keeps the USDC
-    ownerAgent: { hbar: 3, allowanceDays: 7 }, // HBAR the owner sends the agent for its own fees; allowance = budget x days
+    ownerAgent: { hbar: 10, allowanceDays: 7 }, // ~2.5 go on one-time setup (audit topic, USDC and certificate auto-associations at ~1 each), then ~1-2 a day. HBAR the owner sends the agent for its own fees; allowance = budget x days
+    refillFromOperator: false, // real money: never moved without a person
     // Same load as testnet (not scaled): a job hour (400 kWh = 1.20 USD) must still need the 2-of-2 on mainnet,
     // and the 750 kW solar-sim's sunny hours (~435 kWh) can cover it.
     buyerLoad: {

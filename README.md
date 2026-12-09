@@ -25,7 +25,7 @@ Invite code: **`cleanhour`** (it keeps sign-ups to a trickle, since each new tes
 **2. Locally: the test suite.**
 ```
 pnpm install
-pnpm test        # 292 tests across 12 packages (no keys needed)
+pnpm test        # 301 tests across 12 packages (no keys needed)
 pnpm typecheck   # every package and the scripts
 ```
 

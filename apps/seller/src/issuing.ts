@@ -9,6 +9,7 @@ import {
   fromUnits,
   hbarNeeds,
   hbarShortfalls,
+  refillShort,
   hourLabel,
   isComplete,
   issuerUrl,
@@ -192,7 +193,11 @@ async function preflight(book: Book, hours: string[]) {
   }
   const plan = { certs, messages: newReadings + certs, settles: certs };
   const needs = hbarNeeds(plan, facilitatorName === "own");
-  const short = await hbarShortfalls(needs);
+  let short = await hbarShortfalls(needs);
+  if (short.length) {
+    const refilled = await refillShort(needs).catch((e) => (console.log(`refill failed: ${(e as Error).message}`), [] as string[]));
+    short = short.filter((s) => !refilled.some((r) => s.startsWith(`${r} `)));
+  }
   console.log(`pre-flight: ~${certs} certificates, ${plan.messages} messages, facilitator ${facilitatorName}; HBAR needed ${JSON.stringify(needs)}`);
   if (short.length) throw new Error(`HBAR pre-flight failed, not starting:\n  ${short.join("\n  ")}\n  top up with pnpm setup (operator funds agents below half their target) or fund the account`);
 }

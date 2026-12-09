@@ -9,6 +9,7 @@ import { EnsName, LedgerId, PageTitle, Panel, TextLink } from "@/components/ui";
 import { Feed, IdRow, Tile } from "@/components/agent-parts";
 import { HashPackApprove, PrivyApprove } from "@/components/privy-approve";
 import { RetireAgent, SpendingLimit } from "@/components/money-buttons";
+import { hbarBalance, LOW_HBAR } from "@/lib/mirror";
 
 export async function generateMetadata({ params }: { params: Promise<{ name: string }> }): Promise<Metadata> {
   return { title: `${(await params).name} buyer agent` };
@@ -56,6 +57,8 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
   const explorer = NET_INFO[net].explorer;
   const act = await agentActivity(net, a).catch(() => null);
   const live = true;
+  const hbar = a.custody === "owner" && a.accounts.buyer && a.status !== "retired" ? await hbarBalance(net, a.accounts.buyer).catch(() => null) : null;
+  const lowHbar = hbar != null && hbar < LOW_HBAR;
   const certs = act ? act.purchases.reduce((s, p) => s + p.serials.length, 0) : 0;
   const waiting = act?.waiting.filter((w) => !w.approved) ?? [];
   const spent = act?.today ? (Number(act.today.capUSD) - Number(act.today.remainingUSD)).toFixed(2) : "0.00";
@@ -82,6 +85,17 @@ export default async function AgentPage({ params, searchParams }: { params: Prom
             {a.custody === "owner"
               ? "Your agent is live. It spends from the USDC allowance you gave it, never more than your daily budget, and starts with the hour that just ended: its first purchase shows up here within a few minutes."
               : `Your agent is live. It was funded with ${a.fundedUSD ?? "?"} test USD and starts with the hour that just ended: its first purchase shows up here within a few minutes.`}
+          </p>
+        </Panel>
+      ) : null}
+
+      {lowHbar ? (
+        <Panel className="mb-4 border-coral-text/40">
+          <p className="text-[14px] text-coral-text">
+            {a.name} is low on HBAR for its own network fees: {hbar!.toFixed(2)} HBAR left. It pays about 1 to 2 HBAR a day, and when it runs out it stops buying.
+          </p>
+          <p className="mt-1 text-[13px] text-muted">
+            Send it a few HBAR from your wallet to <span className="num">{a.accounts.buyer}</span>. Or retire it below and get back whatever is left.
           </p>
         </Panel>
       ) : null}
