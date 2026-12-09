@@ -116,16 +116,18 @@ export async function dayAheadWeather(lat: number, lon: number, hours: string[],
         `https://previous-runs-api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
         `&hourly=shortwave_radiation_previous_day1,wind_speed_80m_previous_day1&timezone=GMT&wind_speed_unit=ms&start_date=${d}&end_date=${d}`;
       let j: { hourly?: { time: string[]; shortwave_radiation_previous_day1: (number | null)[]; wind_speed_80m_previous_day1: (number | null)[] } } | null = null;
+      let why = "";
       for (let i = 0; i < 3 && !j; i++) {
         if (i) await new Promise((r) => setTimeout(r, 1000 * i));
         try {
           const r = await f(url, { signal: AbortSignal.timeout(10_000) });
           if (r.ok) j = await r.json();
-        } catch {
-          /* retry */
+          else why = `HTTP ${r.status} ${(await r.text().catch(() => "")).slice(0, 160)}`;
+        } catch (e) {
+          why = (e as Error).message;
         }
       }
-      if (!j?.hourly) throw new Error(`open-meteo day-ahead unreachable for ${d}`);
+      if (!j?.hourly) throw new Error(`open-meteo day-ahead unreachable for ${d} at ${lat},${lon} (${why || "no hourly data"})`);
       c = { fetchedAt: now.toISOString(), times: j.hourly.time, ghi: j.hourly.shortwave_radiation_previous_day1, wind80: j.hourly.wind_speed_80m_previous_day1 };
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(file, JSON.stringify(c));

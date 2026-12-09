@@ -42,7 +42,7 @@ Certificates are demo attestations, not accredited registry certificates. Say so
 Start from **`issuer.test.cleanhour.eth`** on Sepolia (ENSv2) for Hedera **testnet**. The plain names
 (`issuer.cleanhour.eth`, ...) carry the Hedera **mainnet** agents. Both sets have the same records; the web app's
 Testnet / Mainnet switch reads one set or the other (`CLEANHOUR_ENS` / `CLEANHOUR_MAINNET_ENS` override the roots). Read text records through the UniversalResolver
-`0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe` (viem `getEnsText`, or see `packages/ens/src/resolve.ts`).
+`0x24e1d8e068620b647ca097f961a61055f4f42d72` (UniversalResolverV2; pass it as `universalResolverAddress` to viem `getEnsText`, or see `packages/ens/src/resolve.ts`).
 
 | Name | Key records |
 |---|---|

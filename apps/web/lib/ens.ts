@@ -7,7 +7,7 @@ import { PLANTS, STORAGE } from "./config.ts";
 import type { Net } from "./network.ts";
 import type { EnsNames, Ids, PlantRecord } from "./types.ts";
 
-export const UNIVERSAL_RESOLVER = "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe";
+export const UNIVERSAL_RESOLVER = "0x24e1d8e068620b647ca097f961a61055f4f42d72"; // UniversalResolverV2 (docs.ens.domains/learn/deployments); the 0xeEeE proxy now reads another root
 const DEFAULT_RPC = "https://ethereum-sepolia-rpc.publicnode.com";
 
 const UR = parseAbi(["function resolve(bytes name, bytes data) view returns (bytes, address)"]);

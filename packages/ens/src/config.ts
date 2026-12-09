@@ -21,7 +21,7 @@ export const ENS = {
   resolverImpl: "0x115eb53f0c60696633855f90b138178fb40b2b2c",
   userRegistryImpl: "0x9bd8a88719068d09ecee662f36c0e3856708366a",
   mockUsdc: "0x240b0316df57887dbbe58b586508b19e633a14aa",
-  universal: "0xeEeEEEeE14D718C2B47D9923Deab1335E144EeEe",
+  universal: "0x24e1d8e068620b647ca097f961a61055f4f42d72", // UniversalResolverV2 on the documented root. The 0xeEeE proxy was repointed to another root on ~8 Dec and no longer finds our names
   explorer: "https://sepolia.etherscan.io",
 } as const satisfies Record<string, string | number>;
 
